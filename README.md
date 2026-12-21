@@ -32,6 +32,10 @@ If you installed the app via Live Container, then use the button below instead:
 Or add it manually in the app (More -> Settings -> Browse):
 
 anime repo
+```
+https://dein-link-oder-text.de
+```
+
 
 #License
 Copyright 2026 Gamecrasher7
