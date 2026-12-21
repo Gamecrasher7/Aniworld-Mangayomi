@@ -12,7 +12,7 @@ const mangayomiSources = [
     "hasCloudflare": false,
     "sourceCodeUrl": "https://raw.githubusercontent.com/Gamecrasher7/Aniworld-Mangayomi/refs/heads/main/javascript/anime/src/de/serienstream.js",
     "apiUrl": "",
-    "version": "0.0.5",
+    "version": "0.0.6",
     "isManga": false,
     "itemType": 1,
     "isFullData": false,
@@ -69,13 +69,17 @@ class DefaultExtension extends MProvider {
 
   pickFromSrcset(srcset) {
     if (!srcset) return "";
-    const parts = String(srcset)
-      .split(",")
-      .map((s) => s.trim().split(/\s+/)[0])
-      .filter((u) => u && u.indexOf("data:") !== 0);
+    const rawParts = String(srcset).split(",");
+    const parts = [];
+    for (let i = 0; i < rawParts.length; i++) {
+      const u = rawParts[i].trim().split(/\s+/)[0];
+      if (u && u.indexOf("data:") !== 0) parts.push(u);
+    }
     if (parts.length === 0) return "";
-    const jpg = parts.find((u) => /format=jpg|\.jpe?g($|[?#])/i.test(u));
-    return jpg || parts[0];
+    for (let i = 0; i < parts.length; i++) {
+      if (/format=jpg|\.jpe?g($|[?#])/i.test(parts[i])) return parts[i];
+    }
+    return parts[0];
   }
 
   extractImageUrl(container, img) {
@@ -106,6 +110,14 @@ class DefaultExtension extends MProvider {
       }
       for (const u of jpgSources) candidates.push(u);
       for (const u of otherSources) candidates.push(u);
+    }
+
+    if (container) {
+      const bgAttr = container.attr("data-bg") || container.attr("data-background") || "";
+      if (bgAttr) candidates.push(bgAttr);
+      const styleAttr = container.attr("style") || "";
+      const bgMatch = styleAttr.match(/url\(["']?([^"')]+)["']?\)/i);
+      if (bgMatch && bgMatch[1]) candidates.push(bgMatch[1]);
     }
 
     for (const raw of candidates) {
@@ -268,7 +280,96 @@ class DefaultExtension extends MProvider {
     return this.pageSlice(await this.getCatalog(), page);
   }
 
+  formatDateLocal(dateObj) {
+    const y = dateObj.getFullYear();
+    const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+    const d = String(dateObj.getDate()).padStart(2, "0");
+    return y + "-" + m + "-" + d;
+  }
+
+  async getCalendarEpisodes() {
+    if (this._calendarCache) return this._calendarCache;
+    const items = [];
+    const seen = {};
+
+    const pushCalEntry = (ep) => {
+      if (!ep) return;
+      const rawUrl = ep.url || ep.link || ep.series_url || "";
+      const m = String(rawUrl).match(/\/serie\/[^\/?#]+/);
+      const link = m ? m[0] : "";
+      const title = this.cleanSeriesTitle(ep.title || ep.series_title || ep.name || "") || this.titleFromSlug(link);
+      if (!link || !title) return;
+
+      const coverRaw = ep.cover_url || ep.image_url || ep.image || (ep.poster ? "/media/images/channel/desktop/" + ep.poster : "");
+      let imageUrl = this.absUrl(coverRaw);
+      if (!imageUrl && link) {
+        const slug = link.replace(/^\/serie\//, "");
+        if (slug) imageUrl = this.absUrl("/media/images/backdrop/tile/" + slug + "?format=jpg");
+      }
+
+      const season = ep.season !== undefined && ep.season !== null ? "S" + ep.season : "";
+      const episode = ep.episode !== undefined && ep.episode !== null ? "E" + ep.episode : "";
+      const meta = [season + episode, ep.time ? ep.time + " Uhr" : ""].filter(Boolean).join(" · ");
+      const displayName = meta ? title + " (" + meta + ")" : title;
+
+      const key = link + "|" + (ep.date || "") + "|" + (ep.time || "") + "|" + (ep.season || "") + "|" + (ep.episode || "");
+      if (seen[key]) return;
+      seen[key] = true;
+
+      items.push({
+        name: displayName,
+        imageUrl,
+        link,
+        _sort: (ep.date || "") + " " + (ep.time || "")
+      });
+    };
+
+    try {
+      const res = await this.client.get(this.base + "/api/calendar", this.getHeaders());
+      const json = JSON.parse(res.body || "{}");
+      const dates = Object.keys(json || {}).sort().reverse();
+      const todayIso = this.formatDateLocal(new Date());
+      const orderedDates = [];
+      for (const d of dates) {
+        if (d <= todayIso) orderedDates.push(d);
+      }
+      for (const d of dates) {
+        if (orderedDates.indexOf(d) === -1) orderedDates.push(d);
+      }
+      for (const d of orderedDates) {
+        const arr = Array.isArray(json[d]) ? json[d] : [];
+        for (const ep of arr) {
+          pushCalEntry(Object.assign({ date: d }, ep));
+        }
+      }
+    } catch (e) {}
+
+    if (items.length === 0) {
+      try {
+        const res = await this.client.get(this.base + "/serienkalender", this.getHeaders());
+        const doc = new Document(res.body || "");
+        for (const el of doc.select(".episode-item, .episode-cover-item, a[href*='/serie/']")) {
+          const href = el.attr("href") || (el.selectFirst("a[href*='/serie/']") ? el.selectFirst("a[href*='/serie/']").attr("href") : "");
+          const m = String(href || "").match(/\/serie\/[^\/?#]+/);
+          if (!m) continue;
+          const img = el.selectFirst("img");
+          const titleEl = el.selectFirst(".episode-cover-title, .title");
+          const title = (titleEl ? titleEl.text : "") || (img ? img.attr("alt") : "") || el.text || "";
+          const imageUrl = this.extractImageUrl(el, img);
+          pushCalEntry({ url: m[0], title, imageUrl });
+        }
+      } catch (e) {}
+    }
+
+    this._calendarCache = items;
+    return items;
+  }
+
   async getLatestUpdates(page) {
+    const cal = await this.getCalendarEpisodes();
+    if (cal.length > 0) {
+      return this.pageSlice(cal, page);
+    }
     return this.pageSlice(await this.getCatalog(), page);
   }
 
@@ -446,20 +547,8 @@ class DefaultExtension extends MProvider {
           body.match(/<iframe[^>]+src=["']([^"']+)["']/i);
         if (m) return this.absUrl(m[1]);
 
-
-
-
-
-        
-
         // Nur echte Video-Links (mit Video-ID), keine Favicons/Bilder/Skripte
         const m2 = body.match(/https?:\/\/[^"'\s<>\\\/]*(?:voe|vidmoly|filemoon|dood|d0o0d|streamtape|vidoza|mixdrop)[^"'\s<>\\\/]*\/(?:embed-|e\/|w\/|v\/|d\/)?[A-Za-z0-9]{8,16}(?:\.html)?(?=["'\s<>?#\/\\]|$)/i);
-
-
-
-
-
-
 
         if (m2) return m2[0];
       } catch (e) {
