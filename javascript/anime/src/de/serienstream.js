@@ -12,7 +12,7 @@ const mangayomiSources = [
     "hasCloudflare": false,
     "sourceCodeUrl": "https://raw.githubusercontent.com/Gamecrasher7/Aniworld-Mangayomi/refs/heads/main/javascript/anime/src/de/serienstream.js",
     "apiUrl": "",
-    "version": "0.0.4",
+    "version": "0.0.5",
     "isManga": false,
     "itemType": 1,
     "isFullData": false,
@@ -445,9 +445,24 @@ class DefaultExtension extends MProvider {
           body.match(/http-equiv=["']refresh["'][^>]*url=([^"'>\s]+)/i) ||
           body.match(/<iframe[^>]+src=["']([^"']+)["']/i);
         if (m) return this.absUrl(m[1]);
-        const m2 = body.match(
-          /https?:\/\/[^"'\s<>\\]*(?:voe|vidmoly|filemoon|dood|d0o0d|streamtape|vidoza|mixdrop)[^"'\s<>\\]*/i
-        );
+
+
+
+
+
+
+######
+        
+
+        // Nur echte Video-Links (mit Video-ID), keine Favicons/Bilder/Skripte
+        const m2 = body.match(/https?:\/\/[^"'\s<>\\\/]*(?:voe|vidmoly|filemoon|dood|d0o0d|streamtape|vidoza|mixdrop)[^"'\s<>\\\/]*\/(?:embed-|e\/|w\/|v\/|d\/)?[A-Za-z0-9]{8,16}(?:\.html)?(?=["'\s<>?#\/\\]|$)/i);
+
+######
+
+
+
+
+
         if (m2) return m2[0];
       } catch (e) {
         info = "Fehler: " + e;
