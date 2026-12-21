@@ -12,7 +12,7 @@ const mangayomiSources = [
     "hasCloudflare": false,
     "sourceCodeUrl": "https://raw.githubusercontent.com/Gamecrasher7/Aniworld-Mangayomi/refs/heads/main/javascript/anime/src/de/serienstream.js",
     "apiUrl": "",
-    "version": "0.0.2",
+    "version": "0.0.3",
     "isManga": false,
     "itemType": 1,
     "isFullData": false,
@@ -37,6 +37,7 @@ class DefaultExtension extends MProvider {
   getHeaders(url) {
     return {
       "Referer": this.base + "/",
+      "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
       "User-Agent":
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
     };
@@ -79,9 +80,16 @@ class DefaultExtension extends MProvider {
       const img = a.selectFirst("img");
       let name = img ? (img.attr("alt") || "").trim() : "";
       if (!name) name = (a.attr("title") || a.text || "").replace(/\s+/g, " ").trim();
+      name = name
+        .replace(/^Empfohlen\s*★?\s*\d+\s*Bewertungen\s*/i, "")
+        .replace(/\s*•\s*\d+\s*Episoden.*$/i, "")
+        .replace(/\s+Jetzt\s+anschauen$/i, "")
+        .trim();
       if (!name || name.length < 2) continue;
 
-      let src = img ? (img.attr("data-src") || "") : "";
+      let src = img
+        ? (img.attr("data-src") || img.attr("data-lazy-src") || img.attr("data-original") || "")
+        : "";
       if (!src && img) {
         const s0 = img.attr("src") || "";
         if (s0.indexOf("data:") !== 0) src = s0;
@@ -113,9 +121,14 @@ class DefaultExtension extends MProvider {
           const name = (a.text || a.attr("title") || "").replace(/\s+/g, " ").trim();
           if (!name) continue;
           seen[link] = true;
+          const cImg = li.selectFirst("img");
+          let cSrc = cImg
+            ? (cImg.attr("data-src") || cImg.attr("data-lazy-src") || cImg.attr("src") || "")
+            : "";
+          if (cSrc.indexOf("data:") === 0) cSrc = "";
           items.push({
             name,
-            imageUrl: "",
+            imageUrl: cSrc ? this.absUrl(cSrc) : "",
             link,
             hay: ((li.attr("data-search") || "") + " " + name).toLowerCase()
           });
@@ -200,11 +213,45 @@ class DefaultExtension extends MProvider {
     const res = await this.client.get(this.absUrl(link), this.getHeaders());
     const doc = new Document(res.body || "");
 
-    const titleEl = doc.selectFirst("h1.series-hero__title") || doc.selectFirst("h1");
-    const name = titleEl ? titleEl.text.trim() : "";
+    const rawHtml = res.body || "";
+    const ogTitle = (rawHtml.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i) || [])[1] || "";
+    const titleEl =
+      doc.selectFirst("h1.series-hero__title") ||
+      doc.selectFirst(".series-title h1, .series-header h1, [itemprop='name']") ||
+      doc.selectFirst("h1");
+    let name = titleEl ? titleEl.text.replace(/\s+/g, " ").trim() : "";
+    // Entfernt Badges/Bewertungen/Genres am Anfang oder Ende falls im h1 enthalten
+    name = name
+      .replace(/^Empfohlen\s*★?\s*\d+\s*Bewertungen\s*/i, "")
+      .replace(/\s*•\s*\d+\s*Episoden.*$/i, "")
+      .replace(/\s+Jetzt\s+anschauen$/i, "")
+      .trim();
+    if (!name && ogTitle) {
+      name = ogTitle.replace(/\s*[-|–].*$/, "").trim();
+    }
 
-    const cover = doc.selectFirst(".series-hero__poster img, .series-cover img, img[alt]");
-    const imageUrl = cover ? this.absUrl(cover.attr("data-src") || cover.attr("src")) : "";
+    const ogImg = (rawHtml.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) || [])[1] || "";
+    const cover =
+      doc.selectFirst(".series-hero__poster img, .series-cover img, .poster img, [itemprop='image']") ||
+      null;
+    let imageUrl = "";
+    if (cover) {
+      imageUrl = this.absUrl(
+        cover.attr("data-src") ||
+          cover.attr("data-lazy-src") ||
+          cover.attr("data-original") ||
+          cover.attr("srcset")?.split(",")[0]?.trim().split(" ")[0] ||
+          cover.attr("src") ||
+          ""
+      );
+    }
+    if (!imageUrl && ogImg) {
+      imageUrl = this.absUrl(ogImg);
+    }
+    if (!imageUrl) {
+      const bgMatch = rawHtml.match(/(?:background-image\s*:\s*url\(|data-bg=["'])([^"')]+)[)"']/i);
+      if (bgMatch) imageUrl = this.absUrl(bgMatch[1]);
+    }
 
     const descEl = doc.selectFirst("[data-desc-body], .series-description, [itemprop='description']");
     const description = descEl ? descEl.text.trim() : "";
