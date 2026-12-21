@@ -8,7 +8,7 @@ const mangayomiSources = [
     "iconUrl": "https://www.google.com/s2/favicons?sz=256&domain=https://aniworld.to",
     "typeSource": "single",
     "itemType": 1,
-    "version": "0.0.8",
+    "version": "0.0.9",
     "pkgPath": "anime/src/de/aniworld.js",
     "isManga": false,
     "isNsfw": false,
@@ -227,7 +227,7 @@ class DefaultExtension extends MProvider {
         const loc = h["location"] || h["Location"];
         if (loc) return this.absUrl(loc);
         const body = res.body || "";
-        info = "HTTP " + res.statusCode + ", " + body.length + " B" + (body ? ', "' + body.substring(0, 60).replace(/\s+/g, " ") + '"' : "");
+        info = "HTTP " + res.statusCode + " hdr=" + Object.keys(h).join(",") + " body=" + body.length + "B " + body.replace(/\s+/g, " ").substring(0, 130);
         const m =
           body.match(/location(?:\.href)?\s*=\s*['"]([^'"]+)['"]/) ||
           body.match(/location\.(?:replace|assign)\(\s*['"]([^'"]+)['"]/) ||
@@ -374,6 +374,14 @@ class DefaultExtension extends MProvider {
     return [];
   }
 
+  // Kurzbeschreibung einer Hoster-Seite für die Diagnose
+  sniff(html) {
+    const t = String(html || "");
+    const has = (x) => (t.indexOf(x) !== -1 ? "ja" : "nein");
+    const cf = /cloudflare|cf-chl|captcha|just a moment|attention required|access denied/i.test(t) ? "ja" : "nein";
+    return "len=" + t.length + " m3u8=" + has("m3u8") + " mp4=" + has(".mp4") + " eval=" + has("eval(function") + " cf/captcha=" + cf + " Anfang: " + t.replace(/\s+/g, " ").substring(0, 110);
+  }
+
   // Dean-Edwards-Packer (eval(function(p,a,c,k,e,d)...)) entpacken
   unpack(src) {
     const m = src.match(/\}\('([\s\S]*?)',\s*(\d+),\s*(\d+),\s*'([\s\S]*?)'\.split\('\|'\)/);
@@ -430,7 +438,7 @@ class DefaultExtension extends MProvider {
       url = inner;
       steps += ",len2=" + html.length;
     }
-    dbg.msg = "kein m3u8 (" + steps + ")";
+    dbg.msg = "kein m3u8 (" + steps + "): " + this.sniff(html);
     return [];
   }
 
@@ -448,7 +456,7 @@ class DefaultExtension extends MProvider {
       const play = { "User-Agent": ua, "Referer": this.origin(url) + "/" };
       return [{ url: mp4[1], originalUrl: mp4[1], quality: prefix + "MP4", headers: play }];
     }
-    dbg.msg = "kein m3u8 (HTML " + html.length + " B, 'm3u8'=" + (html.indexOf("m3u8") !== -1 ? "ja" : "nein") + ", 'file:'=" + (html.indexOf("file:") !== -1 ? "ja" : "nein") + ")";
+    dbg.msg = "kein m3u8: " + this.sniff(html);
     return [];
   }
 
@@ -479,7 +487,7 @@ class DefaultExtension extends MProvider {
     const html = res.body || "";
     const pm = html.match(/\/pass_md5\/[^'"]+/);
     if (!pm) {
-      dbg.msg = "pass_md5 nicht gefunden (HTML " + html.length + " B)";
+      dbg.msg = "pass_md5 fehlt: " + this.sniff(html);
       return [];
     }
     const host = res.request && res.request.url ? this.origin(res.request.url) : this.origin(url);
@@ -565,7 +573,7 @@ class DefaultExtension extends MProvider {
       let diag = null;
       if (vids.length === 0) {
         const host = hosterUrl ? this.origin(hosterUrl).replace(/^https?:\/\//, "") : "?";
-        diag = "⚠ " + label + " - " + e.hoster + " @" + host + ": " + dbg.msg;
+        diag = { hoster: e.hoster, text: "⚠ " + label + " - " + e.hoster + " @" + host + ": " + dbg.msg };
       }
       return { vids, diag };
     });
@@ -580,10 +588,19 @@ class DefaultExtension extends MProvider {
       if (r.diag) diags.push(r.diag);
     }
     if (debug || videos.length === 0) {
-      diags.forEach((d, i) => {
-        const u = this.base + "/#diagnose-" + (i + 1);
-        videos.push({ url: u, originalUrl: u, quality: d, headers: {} });
-      });
+      // Pro Hoster nur eine Diagnose, in kurze Zeilen zerlegt (die Qualitätsliste kürzt lange Namen ab).
+      const seen = {};
+      let n = 0;
+      for (const d of diags) {
+        if (seen[d.hoster]) continue;
+        seen[d.hoster] = true;
+        const chunks = d.text.match(/[\s\S]{1,38}/g) || [d.text];
+        chunks.forEach((c, i) => {
+          n++;
+          const u = this.base + "/#diagnose-" + n;
+          videos.push({ url: u, originalUrl: u, quality: (i === 0 ? "" : "· ") + c, headers: {} });
+        });
+      }
     }
     return videos;
   }
