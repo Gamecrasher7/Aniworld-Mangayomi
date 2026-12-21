@@ -24,10 +24,10 @@
     {
         "name": "SerienStream",
         "id": 842917365,
-        "baseUrl": "https://s.to",
+        "baseUrl": "https://serienstream.to",
         "lang": "de",
         "typeSource": "single",
-        "iconUrl": "https://www.google.com/s2/favicons?sz=256&domain=https://s.to",
+        "iconUrl": "https://www.google.com/s2/favicons?sz=256&domain=https://serienstream.to",
         "dateFormat": "",
         "dateFormatLocale": "",
         "isNsfw": false,
