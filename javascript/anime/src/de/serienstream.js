@@ -416,13 +416,6 @@ class DefaultExtension extends MProvider {
     chapters.reverse();
     return { name, imageUrl, description, link, status, genre, chapters };
   }
-}
-
-  }
-
-    chapters.reverse();
-    return { name, imageUrl, description, link, status, genre, chapters };
-  }
 
   // ---------- Redirect-Auflösung (/r?t=...) ----------
 
