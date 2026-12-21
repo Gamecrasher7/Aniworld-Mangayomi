@@ -8,7 +8,7 @@ const mangayomiSources = [
     "iconUrl": "https://www.google.com/s2/favicons?sz=256&domain=https://aniworld.to",
     "typeSource": "single",
     "itemType": 1,
-    "version": "0.0.9",
+    "version": "0.0.10",
     "pkgPath": "anime/src/de/aniworld.js",
     "isManga": false,
     "isNsfw": false,
@@ -382,6 +382,24 @@ class DefaultExtension extends MProvider {
     return "len=" + t.length + " m3u8=" + has("m3u8") + " mp4=" + has(".mp4") + " eval=" + has("eval(function") + " cf/captcha=" + cf + " Anfang: " + t.replace(/\s+/g, " ").substring(0, 110);
   }
 
+  // Ausführlichere Seitenanalyse (Titel, Skripte, Schlüsselwörter) für die Diagnose
+  sniffDeep(html) {
+    const t = String(html || "");
+    const title = (t.match(/<title[^>]*>([^<]*)/i) || [])[1] || "";
+    const srcs = [];
+    const re = /<script[^>]+src=["']([^"']+)["']/gi;
+    let m;
+    while ((m = re.exec(t)) && srcs.length < 6) srcs.push(m[1].split("/").pop().split("?")[0]);
+    const kw = ["jwplayer", "sources", "atob(", "fetch(", "XMLHttpRequest", "eval(", "iframe", "hls", "file:", "Function("].filter((k) => t.indexOf(k) !== -1);
+    const inl = [];
+    const re2 = /<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/gi;
+    while ((m = re2.exec(t)) && inl.length < 3) {
+      const c = m[1].replace(/\s+/g, " ").trim();
+      if (c.length > 20) inl.push(c.substring(0, 90) + "[" + c.length + "]");
+    }
+    return "title=" + title.trim() + " scripts=" + srcs.join(",") + " kw=" + kw.join(",") + " inline=" + inl.join(" || ");
+  }
+
   // Dean-Edwards-Packer (eval(function(p,a,c,k,e,d)...)) entpacken
   unpack(src) {
     const m = src.match(/\}\('([\s\S]*?)',\s*(\d+),\s*(\d+),\s*'([\s\S]*?)'\.split\('\|'\)/);
@@ -406,7 +424,9 @@ class DefaultExtension extends MProvider {
       text.match(/file\s*:\s*["']([^"']+\.m3u8[^"']*)["']/) ||
       text.match(/["']file["']\s*:\s*["']([^"']+\.m3u8[^"']*)["']/) ||
       text.match(/["'](https?:[^"'\s]+\.m3u8[^"'\s]*)["']/) ||
-      text.match(/(https?:\\?\/\\?\/[^"'\s]+\.m3u8[^"'\s]*)/);
+      text.match(/(https?:\\?\/\\?\/[^"'\s]+\.m3u8[^"'\s]*)/) ||
+      text.match(/sources\s*:\s*\[\s*\{\s*["']?file["']?\s*:\s*["'](https?:[^"']+)["']/) ||
+      text.match(/["'](https?:[^"'\s]+\/(?:hls|master)[^"'\s]*\.txt[^"'\s]*)["']/);
     return m ? m[1].replace(/\\\//g, "/") : null;
   }
 
@@ -444,19 +464,34 @@ class DefaultExtension extends MProvider {
 
   async extractVidmoly(url, prefix, dbg) {
     const ua = this.getHeaders()["User-Agent"];
-    const res = await this.client.get(url, { "User-Agent": ua, "Referer": this.base + "/" });
-    const html = res.body || "";
-    const found = this.findM3u8(html);
-    if (found) {
-      const play = { "User-Agent": ua, "Referer": this.origin(url) + "/" };
-      return await this.hlsList(found, play, prefix);
+    const o = this.origin(url);
+    const idm = url.match(/\/(?:embed-|w\/|e\/|v\/)?([A-Za-z0-9]{8,16})(?:\.html)?(?:[?#].*)?$/);
+    const candidates = [url];
+    if (idm) {
+      for (const c of [o + "/embed-" + idm[1] + ".html", o + "/w/" + idm[1]]) {
+        if (candidates.indexOf(c) === -1) candidates.push(c);
+      }
     }
-    const mp4 = html.match(/file\s*:\s*["']([^"']+\.mp4[^"']*)["']/);
-    if (mp4) {
-      const play = { "User-Agent": ua, "Referer": this.origin(url) + "/" };
-      return [{ url: mp4[1], originalUrl: mp4[1], quality: prefix + "MP4", headers: play }];
+    let lastHtml = "";
+    const tried = [];
+    for (const u of candidates) {
+      let html = "";
+      try {
+        const res = await this.client.get(u, { "User-Agent": ua, "Referer": this.base + "/", "Accept-Language": "de-DE,de;q=0.9,en;q=0.8" });
+        html = res.body || "";
+      } catch (e) {
+        tried.push(u.replace(/^https?:\/\/[^/]+/, "") + "=Fehler");
+        continue;
+      }
+      lastHtml = html;
+      tried.push(u.replace(/^https?:\/\/[^/]+/, "") + "=" + html.length);
+      const play = { "User-Agent": ua, "Referer": o + "/", "Origin": o };
+      const found = this.findM3u8(html);
+      if (found) return await this.hlsList(found, play, prefix);
+      const mp4 = html.match(/file\s*:\s*["']([^"']+\.mp4[^"']*)["']/);
+      if (mp4) return [{ url: mp4[1], originalUrl: mp4[1], quality: prefix + "MP4", headers: play }];
     }
-    dbg.msg = "kein m3u8: " + this.sniff(html);
+    dbg.msg = "kein Stream. URL=" + url + " versucht: " + tried.join(" ") + " | " + this.sniffDeep(lastHtml);
     return [];
   }
 
@@ -540,8 +575,12 @@ class DefaultExtension extends MProvider {
     const prefHoster = this.pref("pref_hoster", "VOE").toLowerCase();
     const debug = this.pref("pref_debug", false) === true;
 
+    const experimental = this.pref("pref_experimental", false) === true;
     const entries = [];
     for (const b of doc.select("button.hb-host-item[data-play-url]")) {
+      const hn = (b.attr("data-provider-name") || "").toLowerCase();
+      // Filemoon (verschlüsselte SPA) und Doodstream (liefert nur Startseite) funktionieren derzeit nicht
+      if (!experimental && (hn.indexOf("filemoon") !== -1 || hn.indexOf("dood") !== -1)) continue;
       entries.push({
         langKey: b.attr("data-language-id"),
         target: b.attr("data-play-url"),
@@ -629,8 +668,16 @@ class DefaultExtension extends MProvider {
           title: "Bevorzugter Hoster",
           summary: "",
           valueIndex: 0,
-          entries: ["VOE", "Filemoon", "Vidmoly", "Doodstream"],
-          entryValues: ["VOE", "Filemoon", "Vidmoly", "Doodstream"]
+          entries: ["VOE", "Vidmoly"],
+          entryValues: ["VOE", "Vidmoly"]
+        }
+      },
+      {
+        key: "pref_experimental",
+        switchPreferenceCompat: {
+          title: "Experimentelle Hoster (Filemoon, Doodstream)",
+          summary: "Derzeit nicht funktionsfähig – nur zum Testen einschalten",
+          value: false
         }
       },
       {
