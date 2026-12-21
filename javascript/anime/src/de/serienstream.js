@@ -447,8 +447,18 @@ class DefaultExtension extends MProvider {
         if (m) return this.absUrl(m[1]);
 
 
+
+
+
+        
+
         // Nur echte Video-Links (mit Video-ID), keine Favicons/Bilder/Skripte
         const m2 = body.match(/https?:\/\/[^"'\s<>\\\/]*(?:voe|vidmoly|filemoon|dood|d0o0d|streamtape|vidoza|mixdrop)[^"'\s<>\\\/]*\/(?:embed-|e\/|w\/|v\/|d\/)?[A-Za-z0-9]{8,16}(?:\.html)?(?=["'\s<>?#\/\\]|$)/i);
+
+
+
+
+
 
 
         if (m2) return m2[0];
