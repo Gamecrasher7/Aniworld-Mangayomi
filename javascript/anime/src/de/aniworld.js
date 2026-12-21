@@ -8,7 +8,7 @@ const mangayomiSources = [
     "iconUrl": "https://www.google.com/s2/favicons?sz=256&domain=https://aniworld.to",
     "typeSource": "single",
     "itemType": 1,
-    "version": "0.0.7",
+    "version": "0.0.8",
     "pkgPath": "anime/src/de/aniworld.js",
     "isManga": false,
     "isNsfw": false,
@@ -216,23 +216,39 @@ class DefaultExtension extends MProvider {
 
   // ---------- Redirect-Auflösung (/r?t=...) ----------
 
-  async resolveRedirect(target) {
+  async resolveRedirect(target, dbg) {
     const url = this.absUrl(target);
-    try {
-      const res = await this.noRedirectClient.get(url, this.getHeaders());
-      const loc = res.headers && (res.headers["location"] || res.headers["Location"]);
-      if (loc) return this.absUrl(loc);
-      const body = res.body || "";
-      const m =
-        body.match(/(?:window\.)?location(?:\.href)?\s*=\s*['"]([^'"]+)['"]/) ||
-        body.match(/http-equiv=["']refresh["'][^>]*url=([^"'>\s]+)/i) ||
-        body.match(/<iframe[^>]+src=["']([^"']+)["']/i);
-      if (m && m[1].indexOf("http") === 0) return m[1];
-    } catch (e) {}
-    try {
-      const res = await this.client.get(url, this.getHeaders());
-      if (res.request && res.request.url && res.request.url.indexOf("/r?t=") === -1) return res.request.url;
-    } catch (e) {}
+    const hdr = this.getHeaders();
+    let info = "";
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await this.noRedirectClient.get(url, hdr);
+        const h = res.headers || {};
+        const loc = h["location"] || h["Location"];
+        if (loc) return this.absUrl(loc);
+        const body = res.body || "";
+        info = "HTTP " + res.statusCode + ", " + body.length + " B" + (body ? ', "' + body.substring(0, 60).replace(/\s+/g, " ") + '"' : "");
+        const m =
+          body.match(/location(?:\.href)?\s*=\s*['"]([^'"]+)['"]/) ||
+          body.match(/location\.(?:replace|assign)\(\s*['"]([^'"]+)['"]/) ||
+          body.match(/http-equiv=["']refresh["'][^>]*url=([^"'>\s]+)/i) ||
+          body.match(/<iframe[^>]+src=["']([^"']+)["']/i);
+        if (m) return this.absUrl(m[1]);
+        const m2 = body.match(/https?:\/\/[^"'\s<>\\]*(?:voe|vidmoly|filemoon|dood|d0o0d|streamtape|vidoza|mixdrop)[^"'\s<>\\]*/i);
+        if (m2) return m2[0];
+      } catch (e) {
+        info = "Fehler: " + e;
+      }
+      try {
+        const res2 = await this.client.get(url, hdr);
+        const fin = (res2.request && res2.request.url) || res2.url || "";
+        if (fin && fin.indexOf("/r?t=") === -1) return fin;
+        info += " | folgen: HTTP " + res2.statusCode + ", " + (res2.body || "").length + " B";
+      } catch (e2) {
+        info += " | folgen-Fehler: " + e2;
+      }
+    }
+    if (dbg) dbg.msg = "Weiterleitung nicht aufgelöst (" + info + ")";
     return null;
   }
 
@@ -312,7 +328,7 @@ class DefaultExtension extends MProvider {
       res = await this.client.get(url, hdr);
       html = res.body || "";
     }
-    const playHeaders = { "User-Agent": ua, "Referer": this.origin(url) + "/" };
+    const playHeaders = { "User-Agent": ua, "Referer": this.origin(url) + "/", "Origin": this.origin(url) };
 
     const jm = html.match(/<script[^>]+type="application\/json"[^>]*>\s*\["([^"]+)"\]\s*<\/script>/);
     if (jm) {
@@ -324,6 +340,11 @@ class DefaultExtension extends MProvider {
         for (let i = 0; i < t.length; i++) shifted += String.fromCharCode(t.charCodeAt(i) - 3);
         const data = JSON.parse(this.b64decode(shifted.split("").reverse().join("")));
         const out = [];
+        // Direkter MP4-Link (Bild + Ton in einer Datei, startet am schnellsten) zuerst
+        const direct = data.direct_access_url;
+        if (direct && direct.indexOf("http") === 0) {
+          out.push({ url: direct, originalUrl: direct, quality: prefix + "MP4 (direkt)", headers: playHeaders });
+        }
         const src = data.source;
         if (src) {
           if (src.indexOf(".m3u8") !== -1) {
@@ -331,11 +352,6 @@ class DefaultExtension extends MProvider {
           } else {
             out.push({ url: src, originalUrl: src, quality: prefix + "MP4", headers: playHeaders });
           }
-        }
-        // Direkter MP4-Link (Bild + Ton in einer Datei) als Zusatzoption
-        const direct = data.direct_access_url;
-        if (direct && direct.indexOf("http") === 0) {
-          out.push({ url: direct, originalUrl: direct, quality: prefix + "MP4 (direkt)", headers: playHeaders });
         }
         if (out.length) return out;
         dbg.msg = "JSON ohne source";
@@ -514,7 +530,7 @@ class DefaultExtension extends MProvider {
     const langNames = { "1": "Deutsch", "2": "Japanisch (Eng Sub)", "3": "Japanisch (Ger Sub)" };
     const prefLang = this.pref("pref_language", "1");
     const prefHoster = this.pref("pref_hoster", "VOE").toLowerCase();
-    const debug = this.pref("pref_debug", true) !== false;
+    const debug = this.pref("pref_debug", false) === true;
 
     const entries = [];
     for (const b of doc.select("button.hb-host-item[data-play-url]")) {
@@ -541,22 +557,34 @@ class DefaultExtension extends MProvider {
       let hosterUrl = null;
       let vids = [];
       try {
-        hosterUrl = await this.resolveRedirect(e.target);
+        hosterUrl = await this.resolveRedirect(e.target, dbg);
         if (hosterUrl) vids = await this.extractFromHoster(e.hoster, hosterUrl, label, dbg);
-        else dbg.msg = "Weiterleitung /r?t= nicht aufgelöst";
       } catch (err) {
         dbg.msg = "Fehler: " + err;
       }
-      if (vids.length === 0 && debug) {
+      let diag = null;
+      if (vids.length === 0) {
         const host = hosterUrl ? this.origin(hosterUrl).replace(/^https?:\/\//, "") : "?";
-        const fallback = hosterUrl || this.base;
-        vids = [{ url: fallback, originalUrl: fallback, quality: "⚠ " + label + " - " + e.hoster + " @" + host + ": " + dbg.msg, headers: {} }];
+        diag = "⚠ " + label + " - " + e.hoster + " @" + host + ": " + dbg.msg;
       }
-      return vids;
+      return { vids, diag };
     });
     const results = await Promise.all(jobs);
+
+    // Funktionierende Streams zuerst. Diagnose-Einträge nur auf Wunsch oder wenn gar nichts lief,
+    // immer am Ende und mit eindeutiger URL (sonst wählt der Player sie als Standard / führt sie zusammen).
     const videos = [];
-    for (const r of results) for (const v of r) videos.push(v);
+    const diags = [];
+    for (const r of results) {
+      for (const v of r.vids) videos.push(v);
+      if (r.diag) diags.push(r.diag);
+    }
+    if (debug || videos.length === 0) {
+      diags.forEach((d, i) => {
+        const u = this.base + "/#diagnose-" + (i + 1);
+        videos.push({ url: u, originalUrl: u, quality: d, headers: {} });
+      });
+    }
     return videos;
   }
 
@@ -592,8 +620,8 @@ class DefaultExtension extends MProvider {
         key: "pref_debug",
         switchPreferenceCompat: {
           title: "Diagnose-Einträge anzeigen",
-          summary: "Zeigt bei Hostern ohne Stream einen ⚠-Eintrag mit der Fehlerursache",
-          value: true
+          summary: "Zeigt am Ende der Qualitätsliste ⚠-Einträge mit der Fehlerursache (ohne funktionierenden Stream immer)",
+          value: false
         }
       }
     ];
