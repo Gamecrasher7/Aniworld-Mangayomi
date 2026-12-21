@@ -10,7 +10,8 @@ This repository contains the available JavaScript anime extension catalogue for 
 
 | Name | Version | Language | Last Updated |
 |------|---------|----------|---------------|
-| AniWorld | 0.0.6 | de | 21.12.2026 |
+| AniWorld | 0.0.11 | de | 21.12.2026 |
+| Serienstream | 0.0.5 | de | 21.12.2026 |
 
 </details>
 
