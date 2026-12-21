@@ -33,7 +33,7 @@ Or add it manually in the app (More -> Settings -> Browse):
 
 ## anime repo
 ```
-https://dein-link-oder-text.de
+https://raw.githubusercontent.com/Gamecrasher7/Aniworld-Mangayomi/main/anime_index.json
 ```
 
 
