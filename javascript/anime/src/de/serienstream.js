@@ -12,7 +12,7 @@ const mangayomiSources = [
     "hasCloudflare": false,
     "sourceCodeUrl": "https://raw.githubusercontent.com/Gamecrasher7/Aniworld-Mangayomi/refs/heads/main/javascript/anime/src/de/serienstream.js",
     "apiUrl": "",
-    "version": "0.0.6",
+    "version": "0.0.7",
     "isManga": false,
     "itemType": 1,
     "isFullData": false,
@@ -164,6 +164,10 @@ class DefaultExtension extends MProvider {
         return;
       }
       const entry = { name: cleanName, imageUrl: imageUrl || "", link };
+      if (imageUrl) {
+        this._covers = this._covers || {};
+        this._covers[link] = imageUrl;
+      }
       seen[link] = entry;
       list.push(entry);
     };
@@ -260,7 +264,49 @@ class DefaultExtension extends MProvider {
     return items;
   }
 
-  pageSlice(items, page) {
+  // Cover einer Serie von deren Detailseite holen (mit Zwischenspeicher)
+  async fetchCover(link) {
+    this._covers = this._covers || {};
+    if (this._covers[link]) return this._covers[link];
+    let img = "";
+    try {
+      const res = await this.client.get(this.absUrl(link), this.getHeaders());
+      const html = res.body || "";
+      const doc = new Document(html);
+      const container = doc.selectFirst(".series-hero__poster, .series-cover, .poster, .show-cover-mobile") || null;
+      const cover =
+        doc.selectFirst(".series-hero__poster img, .series-cover img, .poster img, [itemprop='image']") || null;
+      img = this.extractImageUrl(container, cover);
+      if (!img) {
+        const og = (html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) || [])[1] || "";
+        img = this.absUrl(og);
+      }
+    } catch (e) {}
+    if (img) this._covers[link] = img;
+    return img;
+  }
+
+  async fillCovers(items) {
+    this._covers = this._covers || {};
+    const missing = [];
+    for (const it of items) {
+      if (it.imageUrl) continue;
+      if (this._covers[it.link]) it.imageUrl = this._covers[it.link];
+      else missing.push(it);
+    }
+    // in kleinen Gruppen parallel laden, um den Server nicht zu überlasten
+    for (let i = 0; i < missing.length; i += 8) {
+      const batch = missing.slice(i, i + 8);
+      await Promise.all(
+        batch.map(async (it) => {
+          it.imageUrl = await this.fetchCover(it.link);
+        })
+      );
+    }
+    return items;
+  }
+
+  async pageSlice(items, page) {
     const size = 30;
     const start = (page - 1) * size;
     const slice = items.slice(start, start + size).map((i) => ({
@@ -268,6 +314,7 @@ class DefaultExtension extends MProvider {
       imageUrl: i.imageUrl,
       link: i.link
     }));
+    await this.fillCovers(slice);
     return { list: slice, hasNextPage: start + size < items.length };
   }
 
@@ -297,31 +344,25 @@ class DefaultExtension extends MProvider {
       const rawUrl = ep.url || ep.link || ep.series_url || "";
       const m = String(rawUrl).match(/\/serie\/[^\/?#]+/);
       const link = m ? m[0] : "";
+      if (!link) return;
+      // Eine Serie nur einmal (die zuerst gelieferte Folge = die neueste bereits erschienene)
+      if (seen[link]) return;
+
       const title = this.cleanSeriesTitle(ep.title || ep.series_title || ep.name || "") || this.titleFromSlug(link);
-      if (!link || !title) return;
+      if (!title) return;
+      seen[link] = true;
 
-      const coverRaw = ep.cover_url || ep.image_url || ep.image || (ep.poster ? "/media/images/channel/desktop/" + ep.poster : "");
-      let imageUrl = this.absUrl(coverRaw);
-      if (!imageUrl && link) {
-        const slug = link.replace(/^\/serie\//, "");
-        if (slug) imageUrl = this.absUrl("/media/images/backdrop/tile/" + slug + "?format=jpg");
-      }
+      // Nur ein vom Kalender tatsächlich gelieferte Cover-URL verwenden; sonst bleibt es leer
+      // und wird in fillCovers() von der Serienseite geholt.
+      const coverRaw =
+        ep.cover_url ||
+        ep.image_url ||
+        ep.imageUrl ||
+        ep.image ||
+        (ep.poster ? "/media/images/channel/desktop/" + ep.poster : "");
+      const imageUrl = this.absUrl(coverRaw);
 
-      const season = ep.season !== undefined && ep.season !== null ? "S" + ep.season : "";
-      const episode = ep.episode !== undefined && ep.episode !== null ? "E" + ep.episode : "";
-      const meta = [season + episode, ep.time ? ep.time + " Uhr" : ""].filter(Boolean).join(" · ");
-      const displayName = meta ? title + " (" + meta + ")" : title;
-
-      const key = link + "|" + (ep.date || "") + "|" + (ep.time || "") + "|" + (ep.season || "") + "|" + (ep.episode || "");
-      if (seen[key]) return;
-      seen[key] = true;
-
-      items.push({
-        name: displayName,
-        imageUrl,
-        link,
-        _sort: (ep.date || "") + " " + (ep.time || "")
-      });
+      items.push({ name: title, imageUrl, link });
     };
 
     try {
