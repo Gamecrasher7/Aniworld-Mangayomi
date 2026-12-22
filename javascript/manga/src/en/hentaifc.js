@@ -10,9 +10,9 @@ const mangayomiSources = [
     "dateFormatLocale": "",
     "isNsfw": true,
     "hasCloudflare": false,
-    "sourceCodeUrl": "",
+    "sourceCodeUrl": "https://raw.githubusercontent.com/Gamecrasher7/Aniworld-Mangayomi/main/javascript/manga/src/en/hentaifc.js",
     "apiUrl": "",
-    "version": "0.0.1",
+    "version": "0.0.2",
     "isManga": true,
     "itemType": 0,
     "isFullData": false,
@@ -76,6 +76,317 @@ class DefaultExtension extends MProvider {
     return urls;
   }
 
+  getTagList() {
+    return [
+      ["age-progression", "Age Progression"],
+      ["age-regression", "Age Regression"],
+      ["ahegao", "Ahegao"],
+      ["alien", "Alien"],
+      ["alien-girl", "Alien Girl"],
+      ["all-the-way-through", "All The Way Through"],
+      ["amputee", "Amputee"],
+      ["anal", "Anal"],
+      ["angel", "Angel"],
+      ["apron", "Apron"],
+      ["armpit-licking", "Armpit Licking"],
+      ["armpit-sex", "Armpit Sex"],
+      ["asphyxiation", "Asphyxiation"],
+      ["assjob", "Assjob"],
+      ["aunt", "Aunt"],
+      ["autofellatio", "Autofellatio"],
+      ["bald", "Bald"],
+      ["ball-sucking", "Ball Sucking"],
+      ["bandages", "Bandages"],
+      ["bbm", "Bbm"],
+      ["bbw", "Bbw"],
+      ["bdsm", "Bdsm"],
+      ["beauty-mark", "Beauty Mark"],
+      ["bestiality", "Bestiality"],
+      ["big-areolae", "Big Areolae"],
+      ["big-ass", "Big Ass"],
+      ["big-balls", "Big Balls"],
+      ["big-breasts", "Big Breasts"],
+      ["big-clit", "Big Clit"],
+      ["big-nipples", "Big Nipples"],
+      ["big-penis", "Big Penis"],
+      ["bike-shorts", "Bike Shorts"],
+      ["bikini", "Bikini"],
+      ["birth", "Birth"],
+      ["bisexual", "Bisexual"],
+      ["blackmail", "Blackmail"],
+      ["blind", "Blind"],
+      ["blindfold", "Blindfold"],
+      ["blood", "Blood"],
+      ["bloomers", "Bloomers"],
+      ["blowjob", "Blowjob"],
+      ["blowjob-face", "Blowjob Face"],
+      ["body-modification", "Body Modification"],
+      ["body-painting", "Body Painting"],
+      ["body-swap", "Body Swap"],
+      ["body-writing", "Body Writing"],
+      ["bodystocking", "Bodystocking"],
+      ["bodysuit", "Bodysuit"],
+      ["bondage", "Bondage"],
+      ["brain-fuck", "Brain Fuck"],
+      ["breast-expansion", "Breast Expansion"],
+      ["breast-feeding", "Breast Feeding"],
+      ["bride", "Bride"],
+      ["brother", "Brother"],
+      ["bukkake", "Bukkake"],
+      ["bunny-girl", "Bunny Girl"],
+      ["business-suit", "Business Suit"],
+      ["butler", "Butler"],
+      ["cannibalism", "Cannibalism"],
+      ["catboy", "Catboy"],
+      ["catgirl", "Catgirl"],
+      ["cbt", "Cbt"],
+      ["cervix-penetration", "Cervix Penetration"],
+      ["chastity-belt", "Chastity Belt"],
+      ["cheating", "Cheating"],
+      ["cheerleader", "Cheerleader"],
+      ["chikan", "Chikan"],
+      ["chinese-dress", "Chinese Dress"],
+      ["chloroform", "Chloroform"],
+      ["christmas", "Christmas"],
+      ["clothed-female-nude-male", "Clothed Female Nude Male"],
+      ["clothed-male-nude-female", "Clothed Male Nude Female"],
+      ["coach", "Coach"],
+      ["collar", "Collar"],
+      ["condom", "Condom"],
+      ["coprophagia", "Coprophagia"],
+      ["corruption", "Corruption"],
+      ["corset", "Corset"],
+      ["cosplaying", "Cosplaying"],
+      ["cousin", "Cousin"],
+      ["cowgirl", "Cowgirl"],
+      ["crossdressing", "Crossdressing"],
+      ["crotch-tattoo", "Crotch Tattoo"],
+      ["cunnilingus", "Cunnilingus"],
+      ["dark-skin", "Dark Skin"],
+      ["daughter", "Daughter"],
+      ["deepthroat", "Deepthroat"],
+      ["defloration", "Defloration"],
+      ["demon", "Demon"],
+      ["demon-girl", "Demon Girl"],
+      ["diaper", "Diaper"],
+      ["dick-growth", "Dick Growth"],
+      ["dickgirl-on-dickgirl", "Dickgirl On Dickgirl"],
+      ["dickgirl-on-male", "Dickgirl On Male"],
+      ["dilf", "Dilf"],
+      ["dog", "Dog"],
+      ["dog-girl", "Dog Girl"],
+      ["double-anal", "Double Anal"],
+      ["double-blowjob", "Double Blowjob"],
+      ["double-penetration", "Double Penetration"],
+      ["double-vaginal", "Double Vaginal"],
+      ["dougi", "Dougi"],
+      ["drugs", "Drugs"],
+      ["drunk", "Drunk"],
+      ["ear-fuck", "Ear Fuck"],
+      ["eggs", "Eggs"],
+      ["electric-shocks", "Electric Shocks"],
+      ["elf", "Elf"],
+      ["emotionless-sex", "Emotionless Sex"],
+      ["enema", "Enema"],
+      ["exhibitionism", "Exhibitionism"],
+      ["eyemask", "Eyemask"],
+      ["eyepatch", "Eyepatch"],
+      ["facesitting", "Facesitting"],
+      ["fairy", "Fairy"],
+      ["farting", "Farting"],
+      ["females-only", "Females Only"],
+      ["femdom", "Femdom"],
+      ["feminization", "Feminization"],
+      ["ffm-threesome", "Ffm Threesome"],
+      ["filming", "Filming"],
+      ["fingering", "Fingering"],
+      ["fisting", "Fisting"],
+      ["foot-licking", "Foot Licking"],
+      ["footjob", "Footjob"],
+      ["forniphilia", "Forniphilia"],
+      ["fox-girl", "Fox Girl"],
+      ["freckles", "Freckles"],
+      ["frottage", "Frottage"],
+      ["full-body-tattoo", "Full Body Tattoo"],
+      ["full-censorship", "Full Censorship"],
+      ["full-color", "Full Color"],
+      ["fundoshi", "Fundoshi"],
+      ["futanari", "Futanari"],
+      ["gag", "Gag"],
+      ["gaping", "Gaping"],
+      ["garter-belt", "Garter Belt"],
+      ["gender-bender", "Gender Bender"],
+      ["ghost", "Ghost"],
+      ["giantess", "Giantess"],
+      ["glasses", "Glasses"],
+      ["glory-hole", "Glory Hole"],
+      ["gloves", "Gloves"],
+      ["goblin", "Goblin"],
+      ["gokkun", "Gokkun"],
+      ["gothic-lolita", "Gothic Lolita"],
+      ["group", "Group"],
+      ["guro", "Guro"],
+      ["gyaru", "Gyaru"],
+      ["hairjob", "Hairjob"],
+      ["hairy", "Hairy"],
+      ["hairy-armpits", "Hairy Armpits"],
+      ["handjob", "Handjob"],
+      ["harem", "Harem"],
+      ["heterochromia", "Heterochromia"],
+      ["hidden-sex", "Hidden Sex"],
+      ["horns", "Horns"],
+      ["horse", "Horse"],
+      ["hotpants", "Hotpants"],
+      ["huge-breasts", "Huge Breasts"],
+      ["huge-penis", "Huge Penis"],
+      ["human-cattle", "Human Cattle"],
+      ["human-pet", "Human Pet"],
+      ["humiliation", "Humiliation"],
+      ["impregnation", "Impregnation"],
+      ["incest", "Incest"],
+      ["inflation", "Inflation"],
+      ["insect", "Insect"],
+      ["inseki", "Inseki"],
+      ["inverted-nipples", "Inverted Nipples"],
+      ["invisible", "Invisible"],
+      ["josou-seme", "Josou Seme"],
+      ["kemonomimi", "Kemonomimi"],
+      ["kimono", "Kimono"],
+      ["kissing", "Kissing"],
+      ["kunoichi", "Kunoichi"],
+      ["lab-coat", "Lab Coat"],
+      ["lactation", "Lactation"],
+      ["large-insertions", "Large Insertions"],
+      ["latex", "Latex"],
+      ["layer-cake", "Layer Cake"],
+      ["leg-lock", "Leg Lock"],
+      ["leotard", "Leotard"],
+      ["lingerie", "Lingerie"],
+      ["living-clothes", "Living Clothes"],
+      ["long-tongue", "Long Tongue"],
+      ["machine", "Machine"],
+      ["magical-girl", "Magical Girl"],
+      ["maid", "Maid"],
+      ["male-on-dickgirl", "Male On Dickgirl"],
+      ["males-only", "Males Only"],
+      ["masked-face", "Masked Face"],
+      ["masturbation", "Masturbation"],
+      ["mecha-girl", "Mecha Girl"],
+      ["mermaid", "Mermaid"],
+      ["metal-armor", "Metal Armor"],
+      ["miko", "Miko"],
+      ["milf", "Milf"],
+      ["military", "Military"],
+      ["milking", "Milking"],
+      ["mind-break", "Mind Break"],
+      ["mind-control", "Mind Control"],
+      ["minigirl", "Minigirl"],
+      ["miniguy", "Miniguy"],
+      ["mmf-threesome", "Mmf Threesome"],
+      ["monster", "Monster"],
+      ["monster-girl", "Monster Girl"],
+      ["moral-degeneration", "Moral Degeneration"],
+      ["mosaic-censorship", "Mosaic Censorship"],
+      ["mother", "Mother"],
+      ["multiple-breasts", "Multiple Breasts"],
+      ["multiple-penises", "Multiple Penises"],
+      ["muscle", "Muscle"],
+      ["nakadashi", "Nakadashi"],
+      ["necrophilia", "Necrophilia"],
+      ["netorare", "Netorare"],
+      ["niece", "Niece"],
+      ["ninja", "Ninja"],
+      ["nipple-fuck", "Nipple Fuck"],
+      ["no-penetration", "No Penetration"],
+      ["non-h", "Non-h"],
+      ["nose-hook", "Nose Hook"],
+      ["nudity-only", "Nudity Only"],
+      ["nun", "Nun"],
+      ["nurse", "Nurse"],
+      ["old-man", "Old Man"],
+      ["onahole", "Onahole"],
+      ["oni", "Oni"],
+      ["orc", "Orc"],
+      ["orgasm-denial", "Orgasm Denial"],
+      ["oyakodon", "Oyakodon"],
+      ["paizuri", "Paizuri"],
+      ["pantyhose", "Pantyhose"],
+      ["pantyjob", "Pantyjob"],
+      ["parasite", "Parasite"],
+      ["pasties", "Pasties"],
+      ["pegging", "Pegging"],
+      ["petrification", "Petrification"],
+      ["phimosis", "Phimosis"],
+      ["piercing", "Piercing"],
+      ["pig", "Pig"],
+      ["piss-drinking", "Piss Drinking"],
+      ["policeman", "Policeman"],
+      ["policewoman", "Policewoman"],
+      ["ponytail", "Ponytail"],
+      ["possession", "Possession"],
+      ["pregnant", "Pregnant"],
+      ["prolapse", "Prolapse"],
+      ["prostate-massage", "Prostate Massage"],
+      ["prostitution", "Prostitution"],
+      ["pubic-stubble", "Pubic Stubble"],
+      ["public-use", "Public Use"],
+      ["race-queen", "Race Queen"],
+      ["randoseru", "Randoseru"],
+      ["rape", "Rape"],
+      ["rimjob", "Rimjob"],
+      ["robot", "Robot"],
+      ["ryona", "Ryona"],
+      ["scar", "Scar"],
+      ["scat", "Scat"],
+      ["school-swimsuit", "School Swimsuit"],
+      ["schoolboy-uniform", "Schoolboy Uniform"],
+      ["schoolgirl-uniform", "Schoolgirl Uniform"],
+      ["selfcest", "Selfcest"],
+      ["sex-toys", "Sex Toys"],
+      ["shared-senses", "Shared Senses"],
+      ["shemale", "Shemale"],
+      ["shibari", "Shibari"],
+      ["shimapan", "Shimapan"],
+      ["shota", "Shota"],
+      ["sister", "Sister"],
+      ["slave", "Slave"],
+      ["sleeping", "Sleeping"],
+      ["slime", "Slime"],
+      ["small-breasts", "Small Breasts"],
+      ["small-penis", "Small Penis"],
+      ["smegma", "Smegma"],
+      ["smell", "Smell"],
+      ["snuff", "Snuff"],
+      ["sole-dickgirl", "Sole Dickgirl"],
+      ["sole-female", "Sole Female"],
+      ["sole-male", "Sole Male"],
+      ["solo-action", "Solo Action"],
+      ["spanking", "Spanking"],
+      ["squirting", "Squirting"],
+      ["stockings", "Stockings"],
+      ["stomach-deformation", "Stomach Deformation"],
+      ["story-arc", "Story Arc"],
+      ["strap-on", "Strap-on"],
+      ["stuck-in-wall", "Stuck In Wall"],
+      ["sumata", "Sumata"],
+      ["sundress", "Sundress"],
+      ["sunglasses", "Sunglasses"],
+      ["sweating", "Sweating"],
+      ["swimsuit", "Swimsuit"],
+      ["swinging", "Swinging"],
+      ["table-masturbation", "Table Masturbation"],
+      ["tail", "Tail"],
+      ["tail-plug", "Tail Plug"],
+      ["tailjob", "Tailjob"],
+      ["tall-girl", "Tall Girl"],
+      ["tall-man", "Tall Man"],
+      ["tanlines", "Tanlines"],
+      ["teacher", "Teacher"],
+      ["tentacles", "Tentacles"],
+      ["thick-eyebrows", "Thick Eyebrows"]
+    ];
+  }
+
   parseListPage(html, page) {
     const doc = new Document(html || "");
     const list = [];
@@ -120,19 +431,56 @@ class DefaultExtension extends MProvider {
 
   async search(query, page, filters) {
     const p = page && page > 0 ? page : 1;
-    const q = encodeURIComponent((query || "").trim());
-    let searchBy = "title";
-    if (filters && filters.length > 0 && filters[0] && filters[0].state !== undefined) {
-      const options = ["title", "artist", "parody"];
-      const idx = parseInt(filters[0].state, 10);
-      if (!isNaN(idx) && options[idx]) searchBy = options[idx];
+    const includeSlugs = [];
+    const excludeSlugs = [];
+    let includeMode = "and";
+    let order = "latest";
+
+    if (filters && filters.length > 0) {
+      for (let i = 0; i < filters.length; i++) {
+        const f = filters[i];
+        if (!f) continue;
+
+        if (f.name === "Include Mode" && f.state !== undefined) {
+          const modes = ["and", "or"];
+          const idx = parseInt(f.state, 10);
+          if (!isNaN(idx) && modes[idx]) includeMode = modes[idx];
+        } else if (f.name === "Order" && f.state !== undefined) {
+          const orders = ["latest", "views", "popular"];
+          const idx = parseInt(f.state, 10);
+          if (!isNaN(idx) && orders[idx]) order = orders[idx];
+        } else if (Array.isArray(f.state)) {
+          for (let j = 0; j < f.state.length; j++) {
+            const item = f.state[j];
+            if (!item || !item.value) continue;
+            if (item.state === 1) includeSlugs.push(item.value);
+            else if (item.state === 2) excludeSlugs.push(item.value);
+          }
+        }
+      }
     }
+
+    if (includeSlugs.length > 0 || excludeSlugs.length > 0) {
+      const url =
+        this.base +
+        "/tag-search/?filter=1" +
+        "&include=" + encodeURIComponent(includeSlugs.join("_")) +
+        "&exclude=" + encodeURIComponent(excludeSlugs.join("_")) +
+        "&include_mode=" + encodeURIComponent(includeMode) +
+        "&pages=" +
+        "&order=" + encodeURIComponent(order) +
+        "&parody=0" +
+        (p > 1 ? "&page=" + p : "");
+      const res = await this.client.get(url, this.getHeaders(this.base + "/tag-search"));
+      return this.parseListPage(res.body || "", p);
+    }
+
+    const q = encodeURIComponent((query || "").trim());
     const url =
       this.base +
       "/?search=" +
       q +
-      "&search_by=" +
-      encodeURIComponent(searchBy) +
+      "&search_by=title" +
       (p > 1 ? "&page=" + p : "");
     const res = await this.client.get(url, this.getHeaders(this.base + "/"));
     return this.parseListPage(res.body || "", p);
@@ -224,12 +572,31 @@ class DefaultExtension extends MProvider {
   }
 
   getFilterList() {
+    const tags = this.getTagList();
     return [
       {
         type_name: "SelectFilter",
-        name: "Search by",
+        name: "Include Mode",
         state: 0,
-        values: ["Title", "Artist", "Parody"]
+        values: ["AND", "OR"]
+      },
+      {
+        type_name: "SelectFilter",
+        name: "Order",
+        state: 0,
+        values: ["Latest", "Views", "Popular"]
+      },
+      {
+        type_name: "GroupFilter",
+        name: "Tags (Include / Exclude)",
+        state: tags.map(function (entry) {
+          return {
+            type_name: "TriState",
+            name: entry[1],
+            value: entry[0],
+            state: 0
+          };
+        })
       }
     ];
   }
