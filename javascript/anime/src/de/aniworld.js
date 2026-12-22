@@ -8,7 +8,7 @@ const mangayomiSources = [
     "iconUrl": "https://www.google.com/s2/favicons?sz=256&domain=https://aniworld.to",
     "typeSource": "single",
     "itemType": 1,
-    "version": "0.0.12",
+    "version": "0.0.13",
     "pkgPath": "anime/src/de/aniworld.js",
     "isManga": false,
     "isNsfw": false,
@@ -22,6 +22,48 @@ const mangayomiSources = [
     "sourceCodeLanguage": 1,
     "notes": ""
   }
+];
+
+// ---- Filter-Auswahllisten (Werte entsprechen dem Filterformular der Genre-Seiten /genre/<slug>) ----
+const AW_GENRES = [
+  ["Alle", ""],
+  ["Sprache: Deutsch (Synchron)", "ger"],
+  ["Sprache: Deutsch (Untertitel)", "gersub"],
+  ["Sprache: Englisch (Untertitel)", "engsub"],
+  ["Abenteuer", "abenteuer"],
+  ["Action", "action"],
+  ["Anime", "anime"],
+  ["Comedy", "comedy"],
+  ["Drama", "drama"],
+  ["Fantasy", "fantasy"],
+  ["Komödie", "komodie"],
+  ["Mystery", "mystery"]
+];
+const AW_SORTS = [
+  ["Name A-Z", "name_asc"],
+  ["Name Z-A", "name_desc"],
+  ["Neueste Aktualisierung", "latest"],
+  ["Veröffentlichungsdatum", "release"],
+  ["Meiste Bewertungen", "ratings_desc"]
+];
+const AW_FSK = [
+  ["Alle", ""],
+  ["FSK 0", "0"],
+  ["FSK 6", "6"],
+  ["FSK 12", "12"],
+  ["FSK 16", "16"],
+  ["FSK 18", "18"]
+];
+const AW_EXCLUDE = [
+  ["Keins", ""],
+  ["Boys Love", "7"],
+  ["Ecchi", "9"],
+  ["Fighting-Shounen", "13"],
+  ["Ganbatte", "14"],
+  ["Harem", "18"],
+  ["Magical Girl", "23"],
+  ["Mecha", "24"],
+  ["Yuri", "33"]
 ];
 
 class DefaultExtension extends MProvider {
@@ -227,7 +269,43 @@ class DefaultExtension extends MProvider {
   // ---------- Suche ----------
 
   // Die Webseite filtert den Katalog selbst im Browser (data-search) – das machen wir genauso.
+  // Werte aus den Filtern lesen (Reihenfolge wie in getFilterList)
+  readFilters(filters) {
+    const f = filters || [];
+    const pick = (i) => {
+      const x = f[i];
+      if (!x || typeof x.state !== "number" || !x.values) return "";
+      const v = x.values[x.state];
+      return v ? String(v.value || "") : "";
+    };
+    const manual = f[6] && typeof f[6].state === "string" ? f[6].state.trim().toLowerCase().replace(/[^a-z0-9-]/g, "") : "";
+    const r = { genre: manual || pick(0), sort: pick(1), fsk: pick(2), from: pick(3), to: pick(4), exclude: pick(5) };
+    r.active = !!(r.genre || (r.sort && r.sort !== "name_asc") || r.fsk || r.from || r.to || r.exclude);
+    return r;
+  }
+
+  // Durchstöbern über die Genre-Seiten mit denselben Parametern wie das Filterformular der Webseite
+  async browseGenre(f, page) {
+    const slug = f.genre || "anime"; // ohne Genre: Sammelkategorie "Anime"
+    const p = [];
+    if (f.fsk) p.push("fsk=" + f.fsk);
+    if (f.exclude) p.push("exclude_primary=" + f.exclude);
+    if (f.from) p.push("prod_start=" + f.from);
+    if (f.to) p.push("prod_end=" + f.to);
+    if (f.sort && f.sort !== "name_asc") p.push("sort=" + f.sort);
+    if (page > 1) p.push("page=" + page);
+    const url = this.base + "/genre/" + slug + (p.length ? "?" + p.join("&") : "");
+    const res = await this.client.get(url, this.getHeaders());
+    const html = res.body || "";
+    const list = this.parseSeriesList(html);
+    const doc = new Document(html);
+    const hasNext = !!doc.selectFirst("a[rel='next']");
+    return { list, hasNextPage: hasNext };
+  }
+
   async search(query, page, filters) {
+    const f = this.readFilters(filters);
+    if (!(query || "").trim() && f.active) return await this.browseGenre(f, page);
     const q = (query || "").toLowerCase().trim();
     const catalog = await this.getCatalog();
     if (!q) return this.pageSlice(catalog, page);
@@ -743,7 +821,23 @@ class DefaultExtension extends MProvider {
   // ---------- Filter / Einstellungen ----------
 
   getFilterList() {
-    return [];
+    const select = (name, table) => ({
+      type_name: "SelectFilter",
+      name: name,
+      state: 0,
+      values: table.map((o) => ({ type_name: "SelectOption", name: o[0], value: o[1] }))
+    });
+    const years = [["Alle", ""]];
+    for (let y = new Date().getFullYear(); y >= 1950; y--) years.push([String(y), String(y)]);
+    return [
+      select("Genre", AW_GENRES),
+      select("Sortieren nach", AW_SORTS),
+      select("FSK", AW_FSK),
+      select("Jahr von", years),
+      select("Jahr bis", years),
+      select("Ohne Hauptgenre", AW_EXCLUDE),
+      { type_name: "TextFilter", name: "Anderes Genre (Slug, z. B. harem)", state: "" }
+    ];
   }
 
   getSourcePreferences() {
