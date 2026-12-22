@@ -8,7 +8,7 @@ const mangayomiSources = [
     "iconUrl": "https://www.google.com/s2/favicons?sz=256&domain=https://aniworld.to",
     "typeSource": "single",
     "itemType": 1,
-    "version": "0.0.11",
+    "version": "0.0.12",
     "pkgPath": "anime/src/de/aniworld.js",
     "isManga": false,
     "isNsfw": false,
@@ -68,6 +68,7 @@ class DefaultExtension extends MProvider {
 
   // Karten auf /beliebte-animes: <a class="show-card" href="/anime/<slug>[/staffel-N]"><img alt="Titel" ...>
   parseSeriesList(html) {
+    this._covers = this._covers || {};
     const doc = new Document(html);
     const seen = {};
     const list = [];
@@ -87,7 +88,9 @@ class DefaultExtension extends MProvider {
         if (s0.indexOf("data:") !== 0) src = s0;
       }
       seen[link] = true;
-      list.push({ name, imageUrl: this.absUrl(src), link });
+      const imageUrl = this.absUrl(src);
+      if (imageUrl) this._covers[link] = imageUrl;
+      list.push({ name, imageUrl, link });
     }
     return list;
   }
@@ -112,11 +115,102 @@ class DefaultExtension extends MProvider {
     return items;
   }
 
-  pageSlice(items, page) {
+  // Cover einer Serie von deren Seite holen (mit Zwischenspeicher)
+  async fetchCover(link) {
+    this._covers = this._covers || {};
+    if (this._covers[link]) return this._covers[link];
+    let img = "";
+    try {
+      const res = await this.client.get(this.absUrl(link), this.getHeaders());
+      const html = res.body || "";
+      const doc = new Document(html);
+      const el = doc.selectFirst(".series-hero__poster img");
+      if (el) {
+        let src = el.attr("data-src") || "";
+        if (!src) {
+          const s0 = el.attr("src") || "";
+          if (s0.indexOf("data:") !== 0) src = s0;
+        }
+        img = src ? this.absUrl(src) : "";
+      }
+      if (!img) {
+        const og = (html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) || [])[1] || "";
+        img = og ? this.absUrl(og) : "";
+      }
+    } catch (e) {}
+    if (img) this._covers[link] = img;
+    return img;
+  }
+
+  // Fehlende Cover der angezeigten Einträge nachladen (in kleinen Gruppen parallel)
+  async fillCovers(items) {
+    this._covers = this._covers || {};
+    const missing = [];
+    for (const it of items) {
+      if (it.imageUrl) continue;
+      if (this._covers[it.link]) it.imageUrl = this._covers[it.link];
+      else missing.push(it);
+    }
+    for (let i = 0; i < missing.length; i += 8) {
+      const batch = missing.slice(i, i + 8);
+      await Promise.all(
+        batch.map(async (it) => {
+          it.imageUrl = await this.fetchCover(it.link);
+        })
+      );
+    }
+    return items;
+  }
+
+  async pageSlice(items, page) {
     const size = 30;
     const start = (page - 1) * size;
     const slice = items.slice(start, start + size).map((i) => ({ name: i.name, imageUrl: i.imageUrl, link: i.link }));
+    await this.fillCovers(slice);
     return { list: slice, hasNextPage: start + size < items.length };
+  }
+
+  formatDateLocal(d) {
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+
+  // Neue Folgen aus dem Anime-Kalender (/api/calendar): pro Serie ein Eintrag, nur der Serientitel.
+  // Zuerst bereits erschienene Folgen (neueste zuerst), danach kommende.
+  async getCalendarEpisodes() {
+    if (this._calendarCache) return this._calendarCache;
+    const releasedEps = [];
+    const upcomingEps = [];
+    try {
+      const res = await this.client.get(this.base + "/api/calendar", this.getHeaders());
+      const json = JSON.parse(res.body || "{}");
+      const todayIso = this.formatDateLocal(new Date());
+      const dates = Object.keys(json || {}).sort();
+      const past = dates.filter((d) => d <= todayIso).reverse();
+      const future = dates.filter((d) => d > todayIso);
+      const byTime = (x, y) => String(x.time || "").localeCompare(String(y.time || ""));
+      for (const d of past) {
+        const arr = Array.isArray(json[d]) ? json[d].slice().sort(byTime).reverse() : [];
+        for (const ep of arr) (ep.released === false ? upcomingEps : releasedEps).push(ep);
+      }
+      for (const d of future) {
+        const arr = Array.isArray(json[d]) ? json[d].slice().sort(byTime) : [];
+        for (const ep of arr) upcomingEps.push(ep);
+      }
+    } catch (e) {}
+
+    const items = [];
+    const seen = {};
+    for (const ep of releasedEps.concat(upcomingEps)) {
+      const m = String(ep.url || ep.link || ep.series_url || "").match(/\/anime\/[^\/?#]+/);
+      const link = m ? m[0] : "";
+      const name = String(ep.title || ep.series_title || ep.name || "").replace(/\s+/g, " ").trim();
+      if (!link || !name || seen[link]) continue;
+      seen[link] = true;
+      const coverRaw = ep.cover_url || (ep.poster ? "/media/images/channel/desktop/" + ep.poster : "");
+      items.push({ name, imageUrl: coverRaw ? this.absUrl(coverRaw) : "", link });
+    }
+    this._calendarCache = items;
+    return items;
   }
 
   async getPopular(page) {
@@ -124,8 +218,9 @@ class DefaultExtension extends MProvider {
     return { list: this.parseSeriesList(res.body), hasNextPage: false };
   }
 
-  // Die Seite bietet keine "neu"-Liste mit bekannter Struktur; Fallback: kompletter Katalog (A-Z).
   async getLatestUpdates(page) {
+    const cal = await this.getCalendarEpisodes();
+    if (cal.length > 0) return this.pageSlice(cal, page);
     return this.pageSlice(await this.getCatalog(), page);
   }
 
