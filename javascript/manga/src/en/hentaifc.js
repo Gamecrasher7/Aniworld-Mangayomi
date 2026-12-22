@@ -29,14 +29,13 @@ class DefaultExtension extends MProvider {
     this.client = new Client();
   }
 
-  baseUrlClean() {
-    return (this.source && this.source.baseUrl ? this.source.baseUrl : "https://hentaifc.com").replace(/\/+$/, "");
+  get base() {
+    return this.source.baseUrl.replace(/\/+$/, "");
   }
 
   getHeaders(referer) {
-    var base = this.baseUrlClean();
     return {
-      "Referer": referer || (base + "/"),
+      "Referer": referer || (this.base + "/"),
       "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
       "User-Agent":
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
@@ -49,16 +48,15 @@ class DefaultExtension extends MProvider {
     if (!u || u.indexOf("data:") === 0 || u.indexOf("about:") === 0) return "";
     if (u.indexOf("http") === 0) return u;
     if (u.indexOf("//") === 0) return "https:" + u;
-    var base = this.baseUrlClean();
-    return base + (u.charAt(0) === "/" ? u : "/" + u);
+    return this.base + (u.charAt(0) === "/" ? u : "/" + u);
   }
 
   decodeAsciiCodes(str) {
     if (!str) return "";
-    var parts = str.trim().split(/\s+/);
-    var out = "";
-    for (var i = 0; i < parts.length; i++) {
-      var code = parseInt(parts[i], 10);
+    const parts = str.trim().split(/\s+/);
+    let out = "";
+    for (let i = 0; i < parts.length; i++) {
+      const code = parseInt(parts[i], 10);
       if (!isNaN(code)) out += String.fromCharCode(code);
     }
     return out;
@@ -66,75 +64,343 @@ class DefaultExtension extends MProvider {
 
   extractYtaw(html) {
     if (!html) return [];
-    var match = html.match(/var\s+ytaw\s*=\s*\[([\s\S]*?)\]\s*;/);
+    const match = html.match(/var\s+ytaw\s*=\s*\[([\s\S]*?)\]\s*;/);
     if (!match || !match[1]) return [];
-    var rawItems = match[1].match(/'([^']+)'|"([^"]+)"/g) || [];
-    var urls = [];
-    for (var i = 0; i < rawItems.length; i++) {
-      var cleaned = rawItems[i].slice(1, -1);
-      var decoded = this.decodeAsciiCodes(cleaned);
+    const rawItems = match[1].match(/'([^']+)'|"([^"]+)"/g) || [];
+    const urls = [];
+    for (let i = 0; i < rawItems.length; i++) {
+      const cleaned = rawItems[i].slice(1, -1);
+      const decoded = this.decodeAsciiCodes(cleaned);
       if (decoded) urls.push(decoded);
     }
     return urls;
   }
 
-  parseTagQuery(rawQuery) {
-    var trimmed = (rawQuery || "").trim();
-    var match = trimmed.match(/^(?:tag|filter)\s*:\s*(.+)$/i);
-    if (!match) return null;
-
-    var body = match[1].trim();
-    var includeMode = "and";
-    var order = "latest";
-
-    var modeMatch = body.match(/^(and|or)\s*:\s*(.+)$/i);
-    if (modeMatch) {
-      includeMode = modeMatch[1].toLowerCase();
-      body = modeMatch[2].trim();
-    }
-
-    var orderMatch = body.match(/^(latest|views|popular)\s*:\s*(.+)$/i);
-    if (orderMatch) {
-      order = orderMatch[1].toLowerCase();
-      body = orderMatch[2].trim();
-    }
-
-    var rawTokens = body.split(/[\s,]+/);
-    var includeSlugs = [];
-    var excludeSlugs = [];
-
-    for (var i = 0; i < rawTokens.length; i++) {
-      var token = rawTokens[i].trim().toLowerCase();
-      if (!token) continue;
-      if (token.indexOf("-") === 0 && token.length > 1) {
-        excludeSlugs.push(token.slice(1));
-      } else {
-        includeSlugs.push(token);
-      }
-    }
-
-    return {
-      includeSlugs: includeSlugs,
-      excludeSlugs: excludeSlugs,
-      includeMode: includeMode,
-      order: order
-    };
+  getTagList() {
+    return [
+      ["age-progression", "Age Progression"],
+      ["age-regression", "Age Regression"],
+      ["ahegao", "Ahegao"],
+      ["alien", "Alien"],
+      ["alien-girl", "Alien Girl"],
+      ["all-the-way-through", "All The Way Through"],
+      ["amputee", "Amputee"],
+      ["anal", "Anal"],
+      ["angel", "Angel"],
+      ["apron", "Apron"],
+      ["armpit-licking", "Armpit Licking"],
+      ["armpit-sex", "Armpit Sex"],
+      ["asphyxiation", "Asphyxiation"],
+      ["assjob", "Assjob"],
+      ["aunt", "Aunt"],
+      ["autofellatio", "Autofellatio"],
+      ["bald", "Bald"],
+      ["ball-sucking", "Ball Sucking"],
+      ["bandages", "Bandages"],
+      ["bbm", "Bbm"],
+      ["bbw", "Bbw"],
+      ["bdsm", "Bdsm"],
+      ["beauty-mark", "Beauty Mark"],
+      ["bestiality", "Bestiality"],
+      ["big-areolae", "Big Areolae"],
+      ["big-ass", "Big Ass"],
+      ["big-balls", "Big Balls"],
+      ["big-breasts", "Big Breasts"],
+      ["big-clit", "Big Clit"],
+      ["big-nipples", "Big Nipples"],
+      ["big-penis", "Big Penis"],
+      ["bike-shorts", "Bike Shorts"],
+      ["bikini", "Bikini"],
+      ["birth", "Birth"],
+      ["bisexual", "Bisexual"],
+      ["blackmail", "Blackmail"],
+      ["blind", "Blind"],
+      ["blindfold", "Blindfold"],
+      ["blood", "Blood"],
+      ["bloomers", "Bloomers"],
+      ["blowjob", "Blowjob"],
+      ["blowjob-face", "Blowjob Face"],
+      ["body-modification", "Body Modification"],
+      ["body-painting", "Body Painting"],
+      ["body-swap", "Body Swap"],
+      ["body-writing", "Body Writing"],
+      ["bodystocking", "Bodystocking"],
+      ["bodysuit", "Bodysuit"],
+      ["bondage", "Bondage"],
+      ["brain-fuck", "Brain Fuck"],
+      ["breast-expansion", "Breast Expansion"],
+      ["breast-feeding", "Breast Feeding"],
+      ["bride", "Bride"],
+      ["brother", "Brother"],
+      ["bukkake", "Bukkake"],
+      ["bunny-girl", "Bunny Girl"],
+      ["business-suit", "Business Suit"],
+      ["butler", "Butler"],
+      ["cannibalism", "Cannibalism"],
+      ["catboy", "Catboy"],
+      ["catgirl", "Catgirl"],
+      ["cbt", "Cbt"],
+      ["cervix-penetration", "Cervix Penetration"],
+      ["chastity-belt", "Chastity Belt"],
+      ["cheating", "Cheating"],
+      ["cheerleader", "Cheerleader"],
+      ["chikan", "Chikan"],
+      ["chinese-dress", "Chinese Dress"],
+      ["chloroform", "Chloroform"],
+      ["christmas", "Christmas"],
+      ["clothed-female-nude-male", "Clothed Female Nude Male"],
+      ["clothed-male-nude-female", "Clothed Male Nude Female"],
+      ["coach", "Coach"],
+      ["collar", "Collar"],
+      ["condom", "Condom"],
+      ["coprophagia", "Coprophagia"],
+      ["corruption", "Corruption"],
+      ["corset", "Corset"],
+      ["cosplaying", "Cosplaying"],
+      ["cousin", "Cousin"],
+      ["cowgirl", "Cowgirl"],
+      ["crossdressing", "Crossdressing"],
+      ["crotch-tattoo", "Crotch Tattoo"],
+      ["cunnilingus", "Cunnilingus"],
+      ["dark-skin", "Dark Skin"],
+      ["daughter", "Daughter"],
+      ["deepthroat", "Deepthroat"],
+      ["defloration", "Defloration"],
+      ["demon", "Demon"],
+      ["demon-girl", "Demon Girl"],
+      ["diaper", "Diaper"],
+      ["dick-growth", "Dick Growth"],
+      ["dickgirl-on-dickgirl", "Dickgirl On Dickgirl"],
+      ["dickgirl-on-male", "Dickgirl On Male"],
+      ["dilf", "Dilf"],
+      ["dog", "Dog"],
+      ["dog-girl", "Dog Girl"],
+      ["double-anal", "Double Anal"],
+      ["double-blowjob", "Double Blowjob"],
+      ["double-penetration", "Double Penetration"],
+      ["double-vaginal", "Double Vaginal"],
+      ["dougi", "Dougi"],
+      ["drugs", "Drugs"],
+      ["drunk", "Drunk"],
+      ["ear-fuck", "Ear Fuck"],
+      ["eggs", "Eggs"],
+      ["electric-shocks", "Electric Shocks"],
+      ["elf", "Elf"],
+      ["emotionless-sex", "Emotionless Sex"],
+      ["enema", "Enema"],
+      ["exhibitionism", "Exhibitionism"],
+      ["eyemask", "Eyemask"],
+      ["eyepatch", "Eyepatch"],
+      ["facesitting", "Facesitting"],
+      ["fairy", "Fairy"],
+      ["farting", "Farting"],
+      ["females-only", "Females Only"],
+      ["femdom", "Femdom"],
+      ["feminization", "Feminization"],
+      ["ffm-threesome", "Ffm Threesome"],
+      ["filming", "Filming"],
+      ["fingering", "Fingering"],
+      ["fisting", "Fisting"],
+      ["foot-licking", "Foot Licking"],
+      ["footjob", "Footjob"],
+      ["forniphilia", "Forniphilia"],
+      ["fox-girl", "Fox Girl"],
+      ["freckles", "Freckles"],
+      ["frottage", "Frottage"],
+      ["full-body-tattoo", "Full Body Tattoo"],
+      ["full-censorship", "Full Censorship"],
+      ["full-color", "Full Color"],
+      ["fundoshi", "Fundoshi"],
+      ["futanari", "Futanari"],
+      ["gag", "Gag"],
+      ["gaping", "Gaping"],
+      ["garter-belt", "Garter Belt"],
+      ["gender-bender", "Gender Bender"],
+      ["ghost", "Ghost"],
+      ["giantess", "Giantess"],
+      ["glasses", "Glasses"],
+      ["glory-hole", "Glory Hole"],
+      ["gloves", "Gloves"],
+      ["goblin", "Goblin"],
+      ["gokkun", "Gokkun"],
+      ["gothic-lolita", "Gothic Lolita"],
+      ["group", "Group"],
+      ["guro", "Guro"],
+      ["gyaru", "Gyaru"],
+      ["hairjob", "Hairjob"],
+      ["hairy", "Hairy"],
+      ["hairy-armpits", "Hairy Armpits"],
+      ["handjob", "Handjob"],
+      ["harem", "Harem"],
+      ["heterochromia", "Heterochromia"],
+      ["hidden-sex", "Hidden Sex"],
+      ["horns", "Horns"],
+      ["horse", "Horse"],
+      ["hotpants", "Hotpants"],
+      ["huge-breasts", "Huge Breasts"],
+      ["huge-penis", "Huge Penis"],
+      ["human-cattle", "Human Cattle"],
+      ["human-pet", "Human Pet"],
+      ["humiliation", "Humiliation"],
+      ["impregnation", "Impregnation"],
+      ["incest", "Incest"],
+      ["inflation", "Inflation"],
+      ["insect", "Insect"],
+      ["inseki", "Inseki"],
+      ["inverted-nipples", "Inverted Nipples"],
+      ["invisible", "Invisible"],
+      ["josou-seme", "Josou Seme"],
+      ["kemonomimi", "Kemonomimi"],
+      ["kimono", "Kimono"],
+      ["kissing", "Kissing"],
+      ["kunoichi", "Kunoichi"],
+      ["lab-coat", "Lab Coat"],
+      ["lactation", "Lactation"],
+      ["large-insertions", "Large Insertions"],
+      ["latex", "Latex"],
+      ["layer-cake", "Layer Cake"],
+      ["leg-lock", "Leg Lock"],
+      ["leotard", "Leotard"],
+      ["lingerie", "Lingerie"],
+      ["living-clothes", "Living Clothes"],
+      ["long-tongue", "Long Tongue"],
+      ["machine", "Machine"],
+      ["magical-girl", "Magical Girl"],
+      ["maid", "Maid"],
+      ["male-on-dickgirl", "Male On Dickgirl"],
+      ["males-only", "Males Only"],
+      ["masked-face", "Masked Face"],
+      ["masturbation", "Masturbation"],
+      ["mecha-girl", "Mecha Girl"],
+      ["mermaid", "Mermaid"],
+      ["metal-armor", "Metal Armor"],
+      ["miko", "Miko"],
+      ["milf", "Milf"],
+      ["military", "Military"],
+      ["milking", "Milking"],
+      ["mind-break", "Mind Break"],
+      ["mind-control", "Mind Control"],
+      ["minigirl", "Minigirl"],
+      ["miniguy", "Miniguy"],
+      ["mmf-threesome", "Mmf Threesome"],
+      ["monster", "Monster"],
+      ["monster-girl", "Monster Girl"],
+      ["moral-degeneration", "Moral Degeneration"],
+      ["mosaic-censorship", "Mosaic Censorship"],
+      ["mother", "Mother"],
+      ["multiple-breasts", "Multiple Breasts"],
+      ["multiple-penises", "Multiple Penises"],
+      ["muscle", "Muscle"],
+      ["nakadashi", "Nakadashi"],
+      ["necrophilia", "Necrophilia"],
+      ["netorare", "Netorare"],
+      ["niece", "Niece"],
+      ["ninja", "Ninja"],
+      ["nipple-fuck", "Nipple Fuck"],
+      ["no-penetration", "No Penetration"],
+      ["non-h", "Non-h"],
+      ["nose-hook", "Nose Hook"],
+      ["nudity-only", "Nudity Only"],
+      ["nun", "Nun"],
+      ["nurse", "Nurse"],
+      ["old-man", "Old Man"],
+      ["onahole", "Onahole"],
+      ["oni", "Oni"],
+      ["orc", "Orc"],
+      ["orgasm-denial", "Orgasm Denial"],
+      ["oyakodon", "Oyakodon"],
+      ["paizuri", "Paizuri"],
+      ["pantyhose", "Pantyhose"],
+      ["pantyjob", "Pantyjob"],
+      ["parasite", "Parasite"],
+      ["pasties", "Pasties"],
+      ["pegging", "Pegging"],
+      ["petrification", "Petrification"],
+      ["phimosis", "Phimosis"],
+      ["piercing", "Piercing"],
+      ["pig", "Pig"],
+      ["piss-drinking", "Piss Drinking"],
+      ["policeman", "Policeman"],
+      ["policewoman", "Policewoman"],
+      ["ponytail", "Ponytail"],
+      ["possession", "Possession"],
+      ["pregnant", "Pregnant"],
+      ["prolapse", "Prolapse"],
+      ["prostate-massage", "Prostate Massage"],
+      ["prostitution", "Prostitution"],
+      ["pubic-stubble", "Pubic Stubble"],
+      ["public-use", "Public Use"],
+      ["race-queen", "Race Queen"],
+      ["randoseru", "Randoseru"],
+      ["rape", "Rape"],
+      ["rimjob", "Rimjob"],
+      ["robot", "Robot"],
+      ["ryona", "Ryona"],
+      ["scar", "Scar"],
+      ["scat", "Scat"],
+      ["school-swimsuit", "School Swimsuit"],
+      ["schoolboy-uniform", "Schoolboy Uniform"],
+      ["schoolgirl-uniform", "Schoolgirl Uniform"],
+      ["selfcest", "Selfcest"],
+      ["sex-toys", "Sex Toys"],
+      ["shared-senses", "Shared Senses"],
+      ["shemale", "Shemale"],
+      ["shibari", "Shibari"],
+      ["shimapan", "Shimapan"],
+      ["shota", "Shota"],
+      ["sister", "Sister"],
+      ["slave", "Slave"],
+      ["sleeping", "Sleeping"],
+      ["slime", "Slime"],
+      ["small-breasts", "Small Breasts"],
+      ["small-penis", "Small Penis"],
+      ["smegma", "Smegma"],
+      ["smell", "Smell"],
+      ["snuff", "Snuff"],
+      ["sole-dickgirl", "Sole Dickgirl"],
+      ["sole-female", "Sole Female"],
+      ["sole-male", "Sole Male"],
+      ["solo-action", "Solo Action"],
+      ["spanking", "Spanking"],
+      ["squirting", "Squirting"],
+      ["stockings", "Stockings"],
+      ["stomach-deformation", "Stomach Deformation"],
+      ["story-arc", "Story Arc"],
+      ["strap-on", "Strap-on"],
+      ["stuck-in-wall", "Stuck In Wall"],
+      ["sumata", "Sumata"],
+      ["sundress", "Sundress"],
+      ["sunglasses", "Sunglasses"],
+      ["sweating", "Sweating"],
+      ["swimsuit", "Swimsuit"],
+      ["swinging", "Swinging"],
+      ["table-masturbation", "Table Masturbation"],
+      ["tail", "Tail"],
+      ["tail-plug", "Tail Plug"],
+      ["tailjob", "Tailjob"],
+      ["tall-girl", "Tall Girl"],
+      ["tall-man", "Tall Man"],
+      ["tanlines", "Tanlines"],
+      ["teacher", "Teacher"],
+      ["tentacles", "Tentacles"],
+      ["thick-eyebrows", "Thick Eyebrows"]
+    ];
   }
 
   parseListPage(html, page) {
-    var doc = new Document(html || "");
-    var list = [];
-    var items = doc.select("#book_list .item");
+    const doc = new Document(html || "");
+    const list = [];
+    const items = doc.select("#book_list .item");
 
-    for (var i = 0; i < items.length; i++) {
-      var item = items[i];
-      var titleLink = item.selectFirst(".title a");
-      var href = titleLink ? (titleLink.attr("href") || "") : "";
-      var name = titleLink ? (titleLink.text || "").trim() : "";
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      const titleLink = item.selectFirst(".title a");
+      const href = titleLink ? (titleLink.attr("href") || "") : "";
+      const name = titleLink ? (titleLink.text || "").trim() : "";
       if (!href || !name) continue;
 
-      var img = item.selectFirst(".media img");
-      var imageUrl = this.absUrl(
+      const img = item.selectFirst(".media img");
+      const imageUrl = this.absUrl(
         img ? (img.attr("data-src") || img.attr("src") || "") : ""
       );
 
@@ -145,7 +411,7 @@ class DefaultExtension extends MProvider {
       });
     }
 
-    var nextEl = doc.selectFirst("ul.uk-pagination a.next, ul.uk-pagination a[href*='/page/" + (page + 1) + "']");
+    const nextEl = doc.selectFirst("ul.uk-pagination a.next, ul.uk-pagination a[href*='/page/" + (page + 1) + "']");
     return {
       list: list,
       hasNextPage: Boolean(nextEl) || list.length >= 15
@@ -153,10 +419,9 @@ class DefaultExtension extends MProvider {
   }
 
   async getPopular(page) {
-    var p = page && page > 0 ? page : 1;
-    var base = this.baseUrlClean();
-    var url = p === 1 ? (base + "/") : (base + "/page/" + p);
-    var res = await this.client.get(url, this.getHeaders(base + "/"));
+    const p = page && page > 0 ? page : 1;
+    const url = p === 1 ? (this.base + "/") : (this.base + "/page/" + p);
+    const res = await this.client.get(url, this.getHeaders(this.base + "/"));
     return this.parseListPage(res.body || "", p);
   }
 
@@ -165,78 +430,99 @@ class DefaultExtension extends MProvider {
   }
 
   async search(query, page, filters) {
-    var p = page && page > 0 ? page : 1;
-    var base = this.baseUrlClean();
-    var tagSearch = this.parseTagQuery(query);
+    const p = page && page > 0 ? page : 1;
+    const includeSlugs = [];
+    const excludeSlugs = [];
+    let includeMode = "and";
+    let order = "latest";
 
-    if (tagSearch && (tagSearch.includeSlugs.length > 0 || tagSearch.excludeSlugs.length > 0)) {
-      var tagUrl =
-        base +
-        "/tag-search/?filter=1" +
-        "&include=" + encodeURIComponent(tagSearch.includeSlugs.join("_")) +
-        "&exclude=" + encodeURIComponent(tagSearch.excludeSlugs.join("_")) +
-        "&include_mode=" + encodeURIComponent(tagSearch.includeMode) +
-        "&pages=" +
-        "&order=" + encodeURIComponent(tagSearch.order) +
-        "&parody=0" +
-        (p > 1 ? "&page=" + p : "");
-      var tagRes = await this.client.get(tagUrl, this.getHeaders(base + "/tag-search"));
-      return this.parseListPage(tagRes.body || "", p);
+    if (filters && filters.length > 0) {
+      for (let i = 0; i < filters.length; i++) {
+        const f = filters[i];
+        if (!f) continue;
+
+        if (f.name === "Include Mode" && f.state !== undefined) {
+          const modes = ["and", "or"];
+          const idx = parseInt(f.state, 10);
+          if (!isNaN(idx) && modes[idx]) includeMode = modes[idx];
+        } else if (f.name === "Order" && f.state !== undefined) {
+          const orders = ["latest", "views", "popular"];
+          const idx = parseInt(f.state, 10);
+          if (!isNaN(idx) && orders[idx]) order = orders[idx];
+        } else if (Array.isArray(f.state)) {
+          for (let j = 0; j < f.state.length; j++) {
+            const item = f.state[j];
+            if (!item || !item.value) continue;
+            if (item.state === 1) includeSlugs.push(item.value);
+            else if (item.state === 2) excludeSlugs.push(item.value);
+          }
+        }
+      }
     }
 
-    var q = encodeURIComponent((query || "").trim());
-    var url =
-      base +
+    if (includeSlugs.length > 0 || excludeSlugs.length > 0) {
+      const url =
+        this.base +
+        "/tag-search/?filter=1" +
+        "&include=" + encodeURIComponent(includeSlugs.join("_")) +
+        "&exclude=" + encodeURIComponent(excludeSlugs.join("_")) +
+        "&include_mode=" + encodeURIComponent(includeMode) +
+        "&pages=" +
+        "&order=" + encodeURIComponent(order) +
+        "&parody=0" +
+        (p > 1 ? "&page=" + p : "");
+      const res = await this.client.get(url, this.getHeaders(this.base + "/tag-search"));
+      return this.parseListPage(res.body || "", p);
+    }
+
+    const q = encodeURIComponent((query || "").trim());
+    const url =
+      this.base +
       "/?search=" +
       q +
       "&search_by=title" +
       (p > 1 ? "&page=" + p : "");
-    var res = await this.client.get(url, this.getHeaders(base + "/"));
+    const res = await this.client.get(url, this.getHeaders(this.base + "/"));
     return this.parseListPage(res.body || "", p);
   }
 
   async getDetail(url) {
-    var base = this.baseUrlClean();
-    var fullUrl = this.absUrl(url);
-    var res = await this.client.get(fullUrl, this.getHeaders(base + "/"));
-    var html = res.body || "";
-    var doc = new Document(html);
+    const fullUrl = this.absUrl(url);
+    const res = await this.client.get(fullUrl, this.getHeaders(this.base + "/"));
+    const html = res.body || "";
+    const doc = new Document(html);
 
-    var h1 = doc.selectFirst("#single_book h1.heading, h1");
-    var name = h1 ? (h1.text || "").trim() : "Titel";
+    const h1 = doc.selectFirst("#single_book h1.heading, h1");
+    const name = h1 ? (h1.text || "").trim() : "Titel";
 
-    var readLink = doc.selectFirst("#single_book .thumbs a.label");
-    var chapterUrl = readLink
+    const readLink = doc.selectFirst("#single_book .thumbs a.label");
+    const chapterUrl = readLink
       ? (readLink.attr("href") || (fullUrl.replace(/\/+$/, "") + "/c0"))
       : (fullUrl.replace(/\/+$/, "") + "/c0");
 
-    var artists = [];
-    var artistEls = doc.select("#single_book ul.meta .authors a, #single_book ul.meta a.author");
-    for (var i = 0; i < artistEls.length; i++) {
-      var at = (artistEls[i].text || "").trim();
-      if (at) artists.push(at);
+    const artists = [];
+    for (const a of doc.select("#single_book ul.meta .authors a, #single_book ul.meta a.author")) {
+      const t = (a.text || "").trim();
+      if (t) artists.push(t);
     }
 
-    var genres = [];
-    var genreEls = doc.select("#single_book .genres a[href*='/tag/']");
-    for (var j = 0; j < genreEls.length; j++) {
-      var gt = (genreEls[j].text || "").trim();
-      if (gt) genres.push(gt);
+    const genres = [];
+    for (const a of doc.select("#single_book .genres a[href*='/tag/']")) {
+      const t = (a.text || "").trim();
+      if (t) genres.push(t);
     }
 
-    var metaLines = [];
-    var rows = doc.select("#single_book ul.meta li.d-row");
-    for (var k = 0; k < rows.length; k++) {
-      var row = rows[k];
-      var labelEl = row.selectFirst(".label");
-      var valEl = row.selectFirst(".value");
-      var lbl = labelEl ? (labelEl.text || "").trim() : "";
-      var val = valEl ? (valEl.text || "").trim() : "";
+    const metaLines = [];
+    for (const row of doc.select("#single_book ul.meta li.d-row")) {
+      const labelEl = row.selectFirst(".label");
+      const valEl = row.selectFirst(".value");
+      const lbl = labelEl ? (labelEl.text || "").trim() : "";
+      const val = valEl ? (valEl.text || "").trim() : "";
       if (lbl || val) metaLines.push(lbl + " " + val);
     }
 
-    var firstThumb = doc.selectFirst("#single_book .thumbs img");
-    var thumbUrl = this.absUrl(
+    const firstThumb = doc.selectFirst("#single_book .thumbs img");
+    const thumbUrl = this.absUrl(
       firstThumb ? (firstThumb.attr("data-src") || firstThumb.attr("src") || "") : ""
     );
 
@@ -260,15 +546,14 @@ class DefaultExtension extends MProvider {
   }
 
   async getPageList(url) {
-    var base = this.baseUrlClean();
-    var fullUrl = this.absUrl(url);
-    var res = await this.client.get(fullUrl, this.getHeaders(base + "/"));
-    var html = res.body || "";
-    var urls = this.extractYtaw(html);
-    var headers = this.getHeaders(fullUrl);
-    var pages = [];
+    const fullUrl = this.absUrl(url);
+    const res = await this.client.get(fullUrl, this.getHeaders(this.base + "/"));
+    const html = res.body || "";
+    const urls = this.extractYtaw(html);
+    const headers = this.getHeaders(fullUrl);
+    const pages = [];
 
-    for (var i = 0; i < urls.length; i++) {
+    for (let i = 0; i < urls.length; i++) {
       pages.push({
         url: urls[i],
         headers: headers
@@ -276,10 +561,9 @@ class DefaultExtension extends MProvider {
     }
 
     if (pages.length === 0) {
-      var doc = new Document(html);
-      var imgs = doc.select("#imgs img");
-      for (var j = 0; j < imgs.length; j++) {
-        var src = this.absUrl(imgs[j].attr("data-src") || imgs[j].attr("src") || "");
+      const doc = new Document(html);
+      for (const img of doc.select("#imgs img")) {
+        const src = this.absUrl(img.attr("data-src") || img.attr("src") || "");
         if (src) pages.push({ url: src, headers: headers });
       }
     }
@@ -288,7 +572,33 @@ class DefaultExtension extends MProvider {
   }
 
   getFilterList() {
-    return [];
+    const tags = this.getTagList();
+    return [
+      {
+        type_name: "SelectFilter",
+        name: "Include Mode",
+        state: 0,
+        values: ["AND", "OR"]
+      },
+      {
+        type_name: "SelectFilter",
+        name: "Order",
+        state: 0,
+        values: ["Latest", "Views", "Popular"]
+      },
+      {
+        type_name: "GroupFilter",
+        name: "Tags (Include / Exclude)",
+        state: tags.map(function (entry) {
+          return {
+            type_name: "TriState",
+            name: entry[1],
+            value: entry[0],
+            state: 0
+          };
+        })
+      }
+    ];
   }
 
   getSourcePreferences() {
