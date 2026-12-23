@@ -22,7 +22,9 @@ Click on the button below to add the repository:
 
 **Anime**
 
-<a href="https://intradeus.github.io/http-protocol-redirector?r=mangayomi://add-repo?repo_name=Aniworld%20Mangayomi%20extensions%26repo_url=https://github.com/Gamecrasher7/Aniworld-Mangayomi%26anime_url=https://raw.githubusercontent.com/Gamecrasher7/Aniworld-Mangayomi/main/anime_index.json"><img alt="Add anime repository" src="https://img.shields.io/badge/Add%20Anime%20Repository-6B2FBE?style=for-the-badge&logoColor=white" height="35"></a>
+<a href="https://intradeus.github.io/http-protocol-redirector?r=mangayomi://add-repo?repo_name=Aniworld%26repo_url=https://raw.githubusercontent.com/Gamecrasher7/Aniworld-Mangayomi/refs/heads/main/anime_index.json">
+<img alt="Add anime repository" src="images/add-anime-repository.png" height="35">
+</a>
 
 **Manga**
 
