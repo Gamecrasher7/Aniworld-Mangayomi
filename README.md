@@ -10,8 +10,9 @@ This repository contains the available JavaScript anime extension catalogue for 
 
 | Name | Version | Language | Last Updated |
 |------|---------|----------|---------------|
-| AniWorld | 0.0.11 | de | 21.12.2026 |
-| Serienstream | 0.0.5 | de | 21.12.2026 |
+| AniWorld | 0.0.11 | de | 22.12.2026 |
+| Serienstream | 0.0.9 | de | 23.12.2026 |
+| Animetoast | 0.0.4 | de | 23.12.2026 |
 
 </details>
 
@@ -22,6 +23,10 @@ Click on the button below to add the repository:
 **Anime**
 
 <a href="https://intradeus.github.io/http-protocol-redirector?r=mangayomi://add-repo?repo_name=Aniworld%20Mangayomi%20extensions%26repo_url=https://github.com/Gamecrasher7/Aniworld-Mangayomi%26anime_url=https://raw.githubusercontent.com/Gamecrasher7/Aniworld-Mangayomi/main/anime_index.json"><img alt="Add anime repository" src="https://img.shields.io/badge/Add%20Anime%20Repository-6B2FBE?style=for-the-badge&logoColor=white" height="35"></a>
+
+**Manga**
+
+<a href="https://intradeus.github.io/http-protocol-redirector?r=mangayomi://add-repo?repo_name=Aniworld%20Mangayomi%20extensions%26repo_url=https://github.com/Gamecrasher7/Aniworld-Mangayomi%26manga_url=https://raw.githubusercontent.com/Gamecrasher7/Aniworld-Mangayomi/main/manga_index.json"><img alt="Add manga repository" src="https://img.shields.io/badge/Add%20Manga%20Repository-6B2FBE?style=for-the-badge&logoColor=white" height="35"></a>
 
 If you installed the app via Live Container, then use the button below instead:
 
