@@ -390,16 +390,16 @@ class DefaultExtension extends MProvider {
   parseListPage(html, page) {
     const doc = new Document(html || "");
     const list = [];
-    const items = doc.select("#book_list .item");
+    const items = doc.select("#book_list .wrap_item .item[data-id], #book_list .item");
 
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
-      const titleLink = item.selectFirst(".title a");
+      const titleLink = item.selectFirst(".text h3.title a, .title a");
       const href = titleLink ? (titleLink.attr("href") || "") : "";
       const name = titleLink ? (titleLink.text || "").trim() : "";
       if (!href || !name) continue;
 
-      const img = item.selectFirst(".media img");
+      const img = item.selectFirst(".media .wrap_img img, .media img");
       const imageUrl = this.absUrl(
         img ? (img.attr("data-src") || img.attr("src") || "") : ""
       );
@@ -407,7 +407,7 @@ class DefaultExtension extends MProvider {
       list.push({
         name: name,
         imageUrl: imageUrl,
-        link: href
+        link: this.absUrl(href)
       });
     }
 
@@ -446,7 +446,7 @@ class DefaultExtension extends MProvider {
           const idx = parseInt(f.state, 10);
           if (!isNaN(idx) && modes[idx]) includeMode = modes[idx];
         } else if (f.name === "Order" && f.state !== undefined) {
-          const orders = ["latest", "views", "popular"];
+          const orders = ["latest", "az", "numpg"];
           const idx = parseInt(f.state, 10);
           if (!isNaN(idx) && orders[idx]) order = orders[idx];
         } else if (Array.isArray(f.state)) {
@@ -584,7 +584,7 @@ class DefaultExtension extends MProvider {
         type_name: "SelectFilter",
         name: "Order",
         state: 0,
-        values: ["Latest", "Views", "Popular"]
+        values: ["Latest update", "A-Z", "Number of pages"]
       },
       {
         type_name: "GroupFilter",
