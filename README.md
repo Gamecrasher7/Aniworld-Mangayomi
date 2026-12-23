@@ -26,7 +26,7 @@ Click on the button below to add the repository:
 
 **Manga**
 
-<a href="https://intradeus.github.io/http-protocol-redirector?r=mangayomi://add-repo?repo_name=Aniworld%20Mangayomi%20extensions%26repo_url=https://github.com/Gamecrasher7/Aniworld-Mangayomi%26manga_url=https://raw.githubusercontent.com/Gamecrasher7/Aniworld-Mangayomi/main/manga_index.json"><img alt="Add manga repository" src="https://img.shields.io/badge/Add%20Manga%20Repository-6B2FBE?style=for-the-badge&logoColor=white" height="35"></a>
+<a href="https://intradeus.github.io/http-protocol-redirector?r=mangayomi://add-repo?repo_name=Aniworld%20Mangayomi%20extensions%26repo_url=https://github.com/Gamecrasher7/Aniworld-Mangayomi%26manga_url=https://raw.githubusercontent.com/Gamecrasher7/Aniworld-Mangayomi/main/mangaindex.json"><img alt="Add manga repository" src="https://img.shields.io/badge/Add%20Manga%20Repository-6B2FBE?style=for-the-badge&logoColor=white" height="35"></a>
 
 If you installed the app via Live Container, then use the button below instead:
 
