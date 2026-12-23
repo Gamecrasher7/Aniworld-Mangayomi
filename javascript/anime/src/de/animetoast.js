@@ -8,7 +8,7 @@ const mangayomiSources = [
     "iconUrl": "https://www.google.com/s2/favicons?sz=256&domain=https://animetoast.cc",
     "typeSource": "single",
     "itemType": 1,
-    "version": "0.0.3",
+    "version": "0.0.4",
     "pkgPath": "anime/src/de/animetoast.js",
     "isManga": false,
     "isNsfw": false,
@@ -164,12 +164,16 @@ class DefaultExtension extends MProvider {
       for (const a of doc.select(`#${id} a[href]`)) {
         const label = (a.text || "").trim();
         if (!byLabel.has(label)) byLabel.set(label, []);
-        byLabel.get(label).push(`${tabs[id]}::${a.attr("href")}`);
+        byLabel.get(label).push({ server: tabs[id], href: a.attr("href") });
       }
     }
     const episodes = [];
     for (const [label, links] of byLabel) {
-      episodes.push({ name: label, url: links.join("|") });
+      // Echte Adresse (für WebView), die Server stehen hinter dem #
+      const servers = links
+        .map((l) => `${encodeURIComponent(l.server)}:${(l.href.match(/link=(\d+)/) || [])[1]}`)
+        .join(",");
+      episodes.push({ name: label, url: `${links[0].href}#s=${servers}` });
     }
     if (episodes.length === 0) episodes.push({ name: "Film", url: fullUrl });
 
@@ -474,32 +478,63 @@ class DefaultExtension extends MProvider {
     return [{ url: m[1], originalUrl: m[1], quality: prefix + "MP4", headers: { "Referer": url } }];
   }
 
-  async resolveServer(entry) {
-    const parts = entry.split("::");
-    const server = parts.length > 1 ? parts[0] : "";
-    const pageUrl = parts[parts.length - 1];
-    const doc = await this.fetchDoc(pageUrl);
+  async resolveServer(server, pageUrl, dbg) {
+    const res = await this.client.get(pageUrl, this.getHeaders(pageUrl));
+    const html = res.body || "";
+    const doc = new Document(html);
     const el = doc.selectFirst("#player-embed iframe") || doc.selectFirst("#player-embed a[href]");
-    if (!el) return [];
-    const embed = this.absUrl(el.attr("src") || el.attr("href"));
-    const key = `${server} ${embed}`.toLowerCase();
-    const prefix = `${server || "Stream"} `;
-    const dbg = { msg: "" };
-    if (key.includes("voe")) return await this.extractVoe(embed, prefix, dbg);
-    if (key.includes("vidm")) return await this.extractVidmoly(embed, prefix, dbg);
-    if (key.includes("mp4upload")) return await this.extractVidoza(embed, prefix, dbg);
-    if (key.includes("moon")) return await this.extractFilemoon(embed, prefix, dbg);
-    return [];
+    let embed = el ? el.attr("src") || el.attr("data-src") || el.attr("href") : "";
+    if (!embed) {
+      const m = html.match(/id=["']player-embed["'][\s\S]{0,800}?(?:src|href)=["']((?:https?:)?\/\/[^"']+)/i);
+      embed = m ? m[1] : "";
+    }
+    if (!embed) {
+      dbg.msg = `kein Player (Status ${res.statusCode}, ${html.length} B)`;
+      return [];
+    }
+    embed = this.absUrl(embed);
+    const host = this.origin(embed);
+    const key = `${server} ${host}`.toLowerCase();
+    const prefix = `${server} `;
+    let videos = [];
+    if (key.includes("voe")) videos = await this.extractVoe(embed, prefix, dbg);
+    else if (key.includes("vidm")) videos = await this.extractVidmoly(embed, prefix, dbg);
+    else if (key.includes("mp4upload")) videos = await this.extractVidoza(embed, prefix, dbg);
+    else if (key.includes("moon")) videos = await this.extractFilemoon(embed, prefix, dbg);
+    if (videos.length === 0) dbg.msg = `@${host} ${dbg.msg || "nicht unterstützt"}`;
+    return videos;
   }
 
   async getVideoList(url) {
+    const [pageUrl, servers] = url.split("#s=");
+    const entries = servers
+      ? servers.split(",").map((e) => {
+          const [name, index] = e.split(":");
+          return {
+            server: decodeURIComponent(name),
+            page: pageUrl.replace(/link=\d+/, `link=${index}`),
+          };
+        })
+      : [{ server: "Stream", page: this.absUrl(pageUrl) }];
+
     const videos = [];
-    for (const entry of url.split("|")) {
+    const errors = [];
+    for (const e of entries) {
+      const dbg = { msg: "" };
       try {
-        videos.push(...(await this.resolveServer(entry)));
-      } catch (e) {
-        // Ein defekter Server soll die anderen nicht blockieren
+        videos.push(...(await this.resolveServer(e.server, e.page, dbg)));
+      } catch (err) {
+        dbg.msg = `Fehler: ${err}`;
       }
+      if (dbg.msg) errors.push(`⚠ ${e.server}: ${dbg.msg}`);
+    }
+
+    // Nur wenn gar nichts läuft: Ursache in kurzen Zeilen anzeigen
+    if (videos.length === 0) {
+      (errors.join(" | ").match(/[\s\S]{1,38}/g) || []).forEach((text, i) => {
+        const u = `${this.base}/#diagnose-${i}`;
+        videos.push({ url: u, originalUrl: u, quality: text, headers: {} });
+      });
     }
     return videos;
   }
