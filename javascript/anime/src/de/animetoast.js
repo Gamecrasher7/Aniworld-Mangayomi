@@ -3,12 +3,12 @@ const mangayomiSources = [
     "name": "AnimeToast",
     "id": 718305295,
     "lang": "de",
-    "baseUrl": "https://animetoast.cc",
+    "baseUrl": "https://www.animetoast.cc",
     "apiUrl": "",
     "iconUrl": "https://www.google.com/s2/favicons?sz=256&domain=https://animetoast.cc",
     "typeSource": "single",
     "itemType": 1,
-    "version": "0.0.2",
+    "version": "0.0.3",
     "pkgPath": "anime/src/de/animetoast.js",
     "isManga": false,
     "isNsfw": false,
@@ -79,61 +79,52 @@ class DefaultExtension extends MProvider {
     return this.absUrl(raw);
   }
 
-  parseListingHtml(html) {
-    const doc = new Document(html);
+  get base() {
+    return this.source.baseUrl;
+  }
+
+  parseCards(root) {
     const list = [];
     const seen = new Set();
-
-    // Nur Anime-Kacheln bzw. Beitragstitel, keine Menü- oder Footer-Links
-    let links = doc.select("div.item-thumbnail a[href]");
-    if (!links || links.length === 0) {
-      links = doc.select("article h2 a[href], .entry-title a[href], .post-title a[href]");
-    }
-
-    for (const linkEl of links) {
-      const url = this.absUrl(linkEl.attr("href") || "");
-      if (!url.startsWith(this.source.baseUrl) || seen.has(url)) continue;
-
-      const imgEl = linkEl.selectFirst("img");
-      const title = (
-        linkEl.attr("title") ||
-        (imgEl ? imgEl.attr("alt") : "") ||
-        linkEl.text ||
-        ""
-      ).trim();
+    for (const card of root.select("div.video-item")) {
+      const a = card.selectFirst("div.item-thumbnail a[href]");
+      if (!a) continue;
+      const url = a.attr("href") || "";
+      if (!/animetoast\.cc\//.test(url) || seen.has(url)) continue;
+      const heading = card.selectFirst("h3 a");
+      const title = (a.attr("title") || (heading ? heading.text : "") || "").trim();
       if (!title) continue;
-
       seen.add(url);
-      list.push({ name: title, link: url, imageUrl: this.pickImage(imgEl) });
+      list.push({ name: title, link: url, imageUrl: this.pickImage(a.selectFirst("img")) });
     }
-
-    if (list.length === 0 && /just a moment|cf-challenge|challenge-platform/i.test(html)) {
-      throw new Error("Cloudflare blockiert die Seite. Bitte einmal im WebView öffnen.");
-    }
-
-    const hasNextPage = Boolean(
-      doc.selectFirst("li.next a, a.next, a.nextpostslink, a[rel='next']")
-    );
-
-    return { list, hasNextPage };
+    return list;
   }
 
+  async fetchDoc(url) {
+    const res = await this.client.get(url, this.getHeaders());
+    const doc = new Document(res.body);
+    if (!doc.selectFirst("div.video-item, article") && /just a moment|challenge-platform/i.test(res.body)) {
+      throw new Error("Cloudflare blockiert die Seite. Bitte im WebView öffnen.");
+    }
+    return doc;
+  }
+
+  async parseListing(url) {
+    const doc = await this.fetchDoc(url);
+    return { list: this.parseCards(doc), hasNextPage: Boolean(doc.selectFirst("a.nextpostslink")) };
+  }
+
+  // Beliebt: alle Kacheln der Startseite
   async getPopular(page) {
-    const url =
-      page <= 1
-        ? `${this.source.baseUrl}/`
-        : `${this.source.baseUrl}/page/${page}/`;
-    const res = await this.client.get(url, this.getHeaders());
-    return this.parseListingHtml(res.body);
+    const doc = await this.fetchDoc(`${this.base}/`);
+    return { list: this.parseCards(doc), hasNextPage: false };
   }
 
+  // Neu: nur der Abschnitt "Letzte Updates"
   async getLatestUpdates(page) {
-    const url =
-      page <= 1
-        ? `${this.source.baseUrl}/`
-        : `${this.source.baseUrl}/page/${page}/`;
-    const res = await this.client.get(url, this.getHeaders());
-    return this.parseListingHtml(res.body);
+    const doc = await this.fetchDoc(`${this.base}/`);
+    const box = doc.selectFirst("div.smart-box");
+    return { list: this.parseCards(box || doc), hasNextPage: false };
   }
 
   async search(query, page, filters) {
@@ -142,135 +133,374 @@ class DefaultExtension extends MProvider {
       page <= 1
         ? `${this.source.baseUrl}/?s=${encoded}`
         : `${this.source.baseUrl}/page/${page}/?s=${encoded}`;
-    const res = await this.client.get(url, this.getHeaders());
-    return this.parseListingHtml(res.body);
+    return await this.parseListing(url);
   }
 
   async getDetail(url) {
     const fullUrl = this.absUrl(url);
-    const res = await this.client.get(fullUrl, this.getHeaders());
-    const doc = new Document(res.body);
+    const doc = await this.fetchDoc(fullUrl);
 
-    const titleEl = doc.selectFirst("h1.entry-title, h1.post-title, h1");
-    const name = (titleEl ? titleEl.text : "").trim() || "AnimeToast";
+    const titleEl = doc.selectFirst("h1");
+    const name = (titleEl ? titleEl.text : "").trim();
+    const imageUrl = this.pickImage(doc.selectFirst("article div.item-content p img"));
 
-    const posterEl = doc.selectFirst(
-      ".entry-content img, .post-thumbnail img, .item-thumbnail img, article img"
-    );
-    const imageUrl = this.pickImage(posterEl);
+    let description = "";
+    for (const p of doc.select("article div.item-content p")) {
+      if (p.selectFirst("img")) {
+        description = (p.text || "").trim();
+        break;
+      }
+    }
+    const genre = doc.select("div.item-tax-list a[href*='/tag/']").map((t) => t.text.trim());
 
-    const descEl = doc.selectFirst(
-      ".entry-content p, .synopsis, .description, meta[name='description']"
-    );
-    const description = descEl
-      ? (descEl.attr("content") || descEl.text || "").trim()
-      : "";
-
-    const genre = [];
-    const tagEls = doc.select(".tag-links a, .post-tags a, a[rel='tag']");
-    for (const t of tagEls) {
-      const txt = (t.text || "").trim();
-      if (txt && !genre.includes(txt)) genre.push(txt);
+    const tabs = {};
+    for (const t of doc.select("ul.nav-tabs a[href^='#multi_link_tab']")) {
+      tabs[t.attr("href").slice(1)] = t.text.trim();
     }
 
+    // Eine Folge pro Nummer, alle Server darin gesammelt
+    const byLabel = new Map();
+    for (const id of Object.keys(tabs)) {
+      for (const a of doc.select(`#${id} a[href]`)) {
+        const label = (a.text || "").trim();
+        if (!byLabel.has(label)) byLabel.set(label, []);
+        byLabel.get(label).push(`${tabs[id]}::${a.attr("href")}`);
+      }
+    }
     const episodes = [];
-    const seenEp = new Set();
-    const linkEls = doc.select("a[href*='link=']");
-
-    for (const a of linkEls) {
-      const href = this.absUrl(a.attr("href") || "", fullUrl);
-      if (!href || seenEp.has(href)) continue;
-
-      const label = (a.text || "").trim();
-      const linkMatch = href.match(/[?&]link=(\d+)/);
-      const linkIndex = linkMatch ? parseInt(linkMatch[1], 10) : -1;
-
-      const serverGuess =
-        linkIndex >= 0 ? SERVERS[Math.floor(linkIndex / 12)] || "Mirror" : "Mirror";
-      const epNumber = label || (linkIndex >= 0 ? `Ep. ${(linkIndex % 12) + 1}` : "Episode");
-
-      seenEp.add(href);
-      episodes.push({
-        name: `${epNumber} (${serverGuess})`,
-        url: href,
-        scanlator: serverGuess,
-      });
+    for (const [label, links] of byLabel) {
+      episodes.push({ name: label, url: links.join("|") });
     }
+    if (episodes.length === 0) episodes.push({ name: "Film", url: fullUrl });
 
-    if (episodes.length === 0) {
-      episodes.push({
-        name: "Episode 1",
-        url: fullUrl,
-        scanlator: "Default",
-      });
-    }
-
-    return {
-      name,
-      imageUrl,
-      description,
-      genre,
-      status: 5,
-      episodes: episodes.reverse(),
-    };
+    return { name, imageUrl, description, genre, status: 5, episodes: episodes.reverse() };
   }
 
-  extractEmbedsFromHtml(html, baseUrl) {
-    const doc = new Document(html);
-    const urls = [];
-
-    const iframe = doc.selectFirst("#player-embed iframe, #player iframe, iframe");
-    if (iframe) {
-      const src =
-        iframe.attr("src") ||
-        iframe.attr("data-src") ||
-        iframe.attr("data-lazy-src") ||
-        "";
-      if (src) urls.push(this.absUrl(src, baseUrl));
+  b64decode(input) {
+    const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const str = String(input).replace(/-/g, "+").replace(/_/g, "/").replace(/[^A-Za-z0-9+/=]/g, "");
+    let out = "";
+    for (let i = 0; i < str.length; i += 4) {
+      const c0 = chars.indexOf(str.charAt(i));
+      const c1 = chars.indexOf(str.charAt(i + 1));
+      const c2 = chars.indexOf(str.charAt(i + 2));
+      const c3 = chars.indexOf(str.charAt(i + 3));
+      if (c0 < 0 || c1 < 0) break;
+      const n = (c0 << 18) | (c1 << 12) | ((c2 < 0 ? 0 : c2) << 6) | (c3 < 0 ? 0 : c3);
+      out += String.fromCharCode((n >> 16) & 0xff);
+      if (c2 >= 0) out += String.fromCharCode((n >> 8) & 0xff);
+      if (c3 >= 0) out += String.fromCharCode(n & 0xff);
     }
+    return out;
+  }
 
-    const attrMatches = html.match(
-      /https?:\/\/(?:[^"'\s<>]*(?:vidmoly|voe|mp4upload|fmoon|stream|embed|player)[^"'\s<>]*)/gi
-    );
-    if (attrMatches) {
-      for (const m of attrMatches) {
-        if (!urls.includes(m)) urls.push(m);
+  rot13(s) {
+    return s.replace(/[a-zA-Z]/g, (c) => {
+      const base = c <= "Z" ? 65 : 97;
+      return String.fromCharCode(((c.charCodeAt(0) - base + 13) % 26) + base);
+    });
+  }
+
+  origin(url) {
+    const m = String(url).match(/^(https?:\/\/[^/]+)/);
+    return m ? m[1] : "";
+  }
+
+  // HLS: IMMER die Master-Playlist als "Auto" anbieten (Bild + Ton, Qualität wählt der Player).
+  // Einzelqualitäten nur, wenn der Ton NICHT in einer separaten Spur liegt – sonst wären sie stumm.
+  async hlsList(m3u8, headers, prefix) {
+    const out = [{ url: m3u8, originalUrl: m3u8, quality: prefix + "Auto", headers }];
+    try {
+      const res = await this.client.get(m3u8, headers);
+      const body = res.body || "";
+      if (body.indexOf("#EXT-X-STREAM-INF") < 0) return out;
+      if (/#EXT-X-MEDIA:[^\n]*TYPE=AUDIO/.test(body)) return out;
+      const variants = [];
+      const lines = body.split("\n");
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (line.indexOf("#EXT-X-STREAM-INF:") !== 0) continue;
+        const r = line.match(/RESOLUTION=\d+x(\d+)/);
+        for (let j = i + 1; j < lines.length; j++) {
+          const u = lines[j].trim();
+          if (!u || u.charAt(0) === "#") continue;
+          const full = u.indexOf("http") === 0 ? u : m3u8.substring(0, m3u8.lastIndexOf("/") + 1) + u;
+          variants.push({ h: r ? parseInt(r[1]) : 0, v: { url: full, originalUrl: m3u8, quality: prefix + (r ? r[1] + "p" : "Stream"), headers } });
+          break;
+        }
+      }
+      variants.sort((x, y) => y.h - x.h);
+      for (const x of variants) out.push(x.v);
+    } catch (e) {}
+    return out;
+  }
+
+  // ---------- Hoster ----------
+
+  async extractVoe(url, prefix, dbg) {
+    const ua = this.getHeaders()["User-Agent"];
+    const hdr = { "User-Agent": ua, "Referer": url };
+    let res = await this.client.get(url, hdr);
+    let html = res.body || "";
+
+    const redir = html.match(/window\.location\.href\s*=\s*['"]([^'"]+)['"]/);
+    if (redir) {
+      url = redir[1];
+      hdr.Referer = url;
+      res = await this.client.get(url, hdr);
+      html = res.body || "";
+    }
+    const playHeaders = { "User-Agent": ua, "Referer": this.origin(url) + "/", "Origin": this.origin(url) };
+
+    const jm = html.match(/<script[^>]+type="application\/json"[^>]*>\s*\["([^"]+)"\]\s*<\/script>/);
+    if (jm) {
+      try {
+        let t = this.rot13(jm[1]);
+        t = t.replace(/@\$|\^\^|~@|%\?|\*~|!!|#&/g, "");
+        t = this.b64decode(t);
+        let shifted = "";
+        for (let i = 0; i < t.length; i++) shifted += String.fromCharCode(t.charCodeAt(i) - 3);
+        const data = JSON.parse(this.b64decode(shifted.split("").reverse().join("")));
+        const out = [];
+        // Direkter MP4-Link (Bild + Ton in einer Datei, startet am schnellsten) zuerst
+        const direct = data.direct_access_url;
+        if (direct && direct.indexOf("http") === 0) {
+          out.push({ url: direct, originalUrl: direct, quality: prefix + "MP4 (direkt)", headers: playHeaders });
+        }
+        const src = data.source;
+        if (src) {
+          if (src.indexOf(".m3u8") !== -1) {
+            for (const v of await this.hlsList(src, playHeaders, prefix)) out.push(v);
+          } else {
+            out.push({ url: src, originalUrl: src, quality: prefix + "MP4", headers: playHeaders });
+          }
+        }
+        if (out.length) return out;
+        dbg.msg = "JSON ohne source";
+      } catch (e) {
+        dbg.msg = "JSON-Decode fehlgeschlagen: " + e;
       }
     }
 
-    return urls;
+    const hls = html.match(/['"]hls['"]\s*:\s*['"]([^'"]+)['"]/);
+    if (hls) {
+      const src = hls[1].indexOf("http") === 0 ? hls[1] : this.b64decode(hls[1]);
+      return await this.hlsList(src, playHeaders, prefix);
+    }
+    const mp4 = html.match(/['"]mp4['"]\s*:\s*['"]([^'"]+)['"]/);
+    if (mp4) {
+      const src = mp4[1].indexOf("http") === 0 ? mp4[1] : this.b64decode(mp4[1]);
+      return [{ url: src, originalUrl: src, quality: prefix + "MP4", headers: playHeaders }];
+    }
+    if (!dbg.msg) dbg.msg = "kein Stream gefunden (HTML " + html.length + " B, json=" + (jm ? "ja" : "nein") + ")";
+    return [];
+  }
+
+  // Kurzbeschreibung einer Hoster-Seite für die Diagnose
+  sniff(html) {
+    const t = String(html || "");
+    const has = (x) => (t.indexOf(x) !== -1 ? "ja" : "nein");
+    const cf = /cloudflare|cf-chl|captcha|just a moment|attention required|access denied/i.test(t) ? "ja" : "nein";
+    return "len=" + t.length + " m3u8=" + has("m3u8") + " mp4=" + has(".mp4") + " eval=" + has("eval(function") + " cf/captcha=" + cf + " Anfang: " + t.replace(/\s+/g, " ").substring(0, 110);
+  }
+
+  // Ausführlichere Seitenanalyse (Titel, Skripte, Schlüsselwörter) für die Diagnose
+  sniffDeep(html) {
+    const t = String(html || "");
+    const title = (t.match(/<title[^>]*>([^<]*)/i) || [])[1] || "";
+    const srcs = [];
+    const re = /<script[^>]+src=["']([^"']+)["']/gi;
+    let m;
+    while ((m = re.exec(t)) && srcs.length < 6) srcs.push(m[1].split("/").pop().split("?")[0]);
+    const kw = ["jwplayer", "sources", "atob(", "fetch(", "XMLHttpRequest", "eval(", "iframe", "hls", "file:", "Function("].filter((k) => t.indexOf(k) !== -1);
+    const inl = [];
+    const re2 = /<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/gi;
+    while ((m = re2.exec(t)) && inl.length < 3) {
+      const c = m[1].replace(/\s+/g, " ").trim();
+      if (c.length > 20) inl.push(c.substring(0, 90) + "[" + c.length + "]");
+    }
+    return "title=" + title.trim() + " scripts=" + srcs.join(",") + " kw=" + kw.join(",") + " inline=" + inl.join(" || ");
+  }
+
+  // Dean-Edwards-Packer (eval(function(p,a,c,k,e,d)...)) entpacken
+  unpack(src) {
+    const m = src.match(/\}\('([\s\S]*?)',\s*(\d+),\s*(\d+),\s*'([\s\S]*?)'\.split\('\|'\)/);
+    if (!m) return "";
+    let payload = m[1].replace(/\\'/g, "'").replace(/\\\\/g, "\\");
+    const radix = parseInt(m[2]);
+    const count = parseInt(m[3]);
+    const dict = m[4].split("|");
+    const toBase = (n) =>
+      (n < radix ? "" : toBase(Math.floor(n / radix))) +
+      ((n = n % radix) > 35 ? String.fromCharCode(n + 29) : n.toString(36));
+    for (let c = count - 1; c >= 0; c--) {
+      if (dict[c]) {
+        payload = payload.replace(new RegExp("\\b" + toBase(c) + "\\b", "g"), dict[c]);
+      }
+    }
+    return payload;
+  }
+
+  findM3u8(text) {
+    const m =
+      text.match(/file\s*:\s*["']([^"']+\.m3u8[^"']*)["']/) ||
+      text.match(/["']file["']\s*:\s*["']([^"']+\.m3u8[^"']*)["']/) ||
+      text.match(/["'](https?:[^"'\s]+\.m3u8[^"'\s]*)["']/) ||
+      text.match(/(https?:\\?\/\\?\/[^"'\s]+\.m3u8[^"'\s]*)/) ||
+      text.match(/sources\s*:\s*\[\s*\{\s*["']?file["']?\s*:\s*["'](https?:[^"']+)["']/) ||
+      text.match(/["'](https?:[^"'\s]+\/(?:hls|master)[^"'\s]*\.txt[^"'\s]*)["']/);
+    return m ? m[1].replace(/\\\//g, "/") : null;
+  }
+
+  async extractFilemoon(url, prefix, dbg) {
+    const ua = this.getHeaders()["User-Agent"];
+    let hdr = { "User-Agent": ua, "Referer": this.base + "/" };
+    let res = await this.client.get(url, hdr);
+    let html = res.body || "";
+    let steps = "len=" + html.length;
+    for (let depth = 0; depth < 2; depth++) {
+      let text = html;
+      const packed = html.match(/eval\(function\(p,a,c,k,e,d\)[\s\S]*?\.split\('\|'\)[^\n]*\)\)/);
+      if (packed) {
+        text = this.unpack(packed[0]) || html;
+        steps += ",packed";
+      }
+      const found = this.findM3u8(text);
+      if (found) {
+        const play = { "User-Agent": ua, "Referer": this.origin(url) + "/" };
+        return await this.hlsList(found, play, prefix);
+      }
+      const ifr = html.match(/<iframe[^>]+src=["']([^"']+)["']/i);
+      if (!ifr) break;
+      const inner = ifr[1].indexOf("http") === 0 ? ifr[1] : this.origin(url) + ifr[1];
+      steps += ",iframe";
+      hdr = { "User-Agent": ua, "Referer": url };
+      res = await this.client.get(inner, hdr);
+      html = res.body || "";
+      url = inner;
+      steps += ",len2=" + html.length;
+    }
+    dbg.msg = "kein m3u8 (" + steps + "): " + this.sniff(html);
+    return [];
+  }
+
+  async extractVidmoly(url, prefix, dbg) {
+    const ua = this.getHeaders()["User-Agent"];
+    const o = this.origin(url);
+    const idm = url.match(/\/(?:embed-|w\/|e\/|v\/)?([A-Za-z0-9]{8,16})(?:\.html)?(?:[?#].*)?$/);
+    const candidates = [url];
+    if (idm) {
+      for (const c of [o + "/embed-" + idm[1] + ".html", o + "/w/" + idm[1]]) {
+        if (candidates.indexOf(c) === -1) candidates.push(c);
+      }
+    }
+    let lastHtml = "";
+    const tried = [];
+    for (const u of candidates) {
+      let html = "";
+      try {
+        const res = await this.client.get(u, { "User-Agent": ua, "Referer": this.base + "/", "Accept-Language": "de-DE,de;q=0.9,en;q=0.8" });
+        html = res.body || "";
+      } catch (e) {
+        tried.push(u.replace(/^https?:\/\/[^/]+/, "") + "=Fehler");
+        continue;
+      }
+      lastHtml = html;
+      tried.push(u.replace(/^https?:\/\/[^/]+/, "") + "=" + html.length);
+      const play = { "User-Agent": ua, "Referer": o + "/", "Origin": o };
+      const found = this.findM3u8(html);
+      if (found) return await this.hlsList(found, play, prefix);
+      const mp4 = html.match(/file\s*:\s*["']([^"']+\.mp4[^"']*)["']/);
+      if (mp4) return [{ url: mp4[1], originalUrl: mp4[1], quality: prefix + "MP4", headers: play }];
+    }
+    dbg.msg = "kein Stream. URL=" + url + " versucht: " + tried.join(" ") + " | " + this.sniffDeep(lastHtml);
+    return [];
+  }
+
+  async extractStreamtape(url, prefix, dbg) {
+    const res = await this.client.get(url, this.getHeaders());
+    const html = res.body || "";
+    const m = html.match(/(?:robotlink|ideoooolink)'\)\.innerHTML\s*=\s*(.+?);/);
+    if (!m) {
+      dbg.msg = "robotlink nicht gefunden (HTML " + html.length + " B)";
+      return [];
+    }
+    const parts = m[1].match(/'([^']*)'\s*\+\s*\(\s*'([^']*)'\s*\)((?:\.substring\(\d+\))*)/);
+    if (!parts) {
+      dbg.msg = "robotlink-Format unbekannt";
+      return [];
+    }
+    let tail = parts[2];
+    const subs = parts[3].match(/\d+/g) || [];
+    for (const n of subs) tail = tail.substring(parseInt(n));
+    let link = parts[1] + tail;
+    if (link.indexOf("//") === 0) link = "https:" + link;
+    return [{ url: link, originalUrl: url, quality: prefix + "MP4", headers: { "Referer": "https://streamtape.com/" } }];
+  }
+
+  async extractDood(url, prefix, dbg) {
+    const ua = this.getHeaders()["User-Agent"];
+    const res = await this.client.get(url.replace("/d/", "/e/"), { "User-Agent": ua, "Referer": url });
+    const html = res.body || "";
+    const pm = html.match(/\/pass_md5\/[^'"]+/);
+    if (!pm) {
+      dbg.msg = "pass_md5 fehlt: " + this.sniff(html);
+      return [];
+    }
+    const host = res.request && res.request.url ? this.origin(res.request.url) : this.origin(url);
+    const md5 = await this.client.get(host + pm[0], { "User-Agent": ua, "Referer": host + "/" });
+    const base = (md5.body || "").trim();
+    if (base.indexOf("http") !== 0) {
+      dbg.msg = "pass_md5 lieferte keine URL";
+      return [];
+    }
+    const tm = html.match(/token=([a-z0-9]+)/i);
+    const pathToken = pm[0].match(/\/([^/]+)$/);
+    const token = tm ? tm[1] : pathToken ? pathToken[1] : "";
+    let rand = "";
+    const abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    for (let i = 0; i < 10; i++) rand += abc.charAt(Math.floor(Math.random() * abc.length));
+    const link = base + rand + "?token=" + token + "&expiry=" + Date.now();
+    return [{ url: link, originalUrl: url, quality: prefix + "MP4", headers: { "User-Agent": ua, "Referer": host + "/" } }];
+  }
+
+  async extractVidoza(url, prefix, dbg) {
+    const res = await this.client.get(url, this.getHeaders());
+    const m = (res.body || "").match(/src:\s*"(https?:[^"]+\.mp4)"/);
+    if (!m) {
+      dbg.msg = "mp4 nicht gefunden";
+      return [];
+    }
+    return [{ url: m[1], originalUrl: m[1], quality: prefix + "MP4", headers: { "Referer": url } }];
+  }
+
+  async resolveServer(entry) {
+    const parts = entry.split("::");
+    const server = parts.length > 1 ? parts[0] : "";
+    const pageUrl = parts[parts.length - 1];
+    const doc = await this.fetchDoc(pageUrl);
+    const el = doc.selectFirst("#player-embed iframe") || doc.selectFirst("#player-embed a[href]");
+    if (!el) return [];
+    const embed = this.absUrl(el.attr("src") || el.attr("href"));
+    const key = `${server} ${embed}`.toLowerCase();
+    const prefix = `${server || "Stream"} `;
+    const dbg = { msg: "" };
+    if (key.includes("voe")) return await this.extractVoe(embed, prefix, dbg);
+    if (key.includes("vidm")) return await this.extractVidmoly(embed, prefix, dbg);
+    if (key.includes("mp4upload")) return await this.extractVidoza(embed, prefix, dbg);
+    if (key.includes("moon")) return await this.extractFilemoon(embed, prefix, dbg);
+    return [];
   }
 
   async getVideoList(url) {
-    const fullUrl = this.absUrl(url);
-    const res = await this.client.get(fullUrl, this.getHeaders(fullUrl));
-    let embeds = this.extractEmbedsFromHtml(res.body, fullUrl);
-
-    if (embeds.length === 0) {
-      const doc = new Document(res.body);
-      const currentLink = doc.selectFirst("a.current-link[href], a[href*='link=']");
-      if (currentLink) {
-        const nextUrl = this.absUrl(currentLink.attr("href") || "", fullUrl);
-        if (nextUrl && nextUrl !== fullUrl) {
-          const nextRes = await this.client.get(nextUrl, this.getHeaders(fullUrl));
-          embeds = this.extractEmbedsFromHtml(nextRes.body, nextUrl);
-        }
+    const videos = [];
+    for (const entry of url.split("|")) {
+      try {
+        videos.push(...(await this.resolveServer(entry)));
+      } catch (e) {
+        // Ein defekter Server soll die anderen nicht blockieren
       }
     }
-
-    const videos = [];
-    for (let i = 0; i < embeds.length; i++) {
-      const embedUrl = embeds[i];
-      const hostName =
-        SERVERS.find((s) => embedUrl.toLowerCase().includes(s.toLowerCase())) ||
-        `Server ${i + 1}`;
-      videos.push({
-        url: embedUrl,
-        originalUrl: embedUrl,
-        quality: hostName,
-      });
-    }
-
     return videos;
   }
 }
