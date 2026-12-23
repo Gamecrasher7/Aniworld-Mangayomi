@@ -12,7 +12,7 @@ const mangayomiSources = [
     "hasCloudflare": false,
     "sourceCodeUrl": "https://raw.githubusercontent.com/Gamecrasher7/Aniworld-Mangayomi/refs/heads/main/javascript/anime/src/de/serienstream.js",
     "apiUrl": "",
-    "version": "0.0.7",
+    "version": "0.0.9",
     "isManga": false,
     "itemType": 1,
     "isFullData": false,
@@ -21,6 +21,54 @@ const mangayomiSources = [
     "sourceCodeLanguage": 1,
     "notes": ""
   }
+];
+
+// ---- Filter-Auswahllisten (Werte entsprechen dem Filterformular der Genre-Seiten /genre/<slug>) ----
+const SS_GENRES = [
+  ["(Genre wählen)", ""],
+  ["Abenteuer", "abenteuer"],
+  ["Action", "action"],
+  ["Animation", "animation"],
+  ["Anime", "anime"],
+  ["Comedy", "comedy"],
+  ["Doku-Soap", "doku-soap"],
+  ["Dokumentation", "dokumentation"],
+  ["Drama", "drama"],
+  ["Dramedy", "dramedy"],
+  ["Familie", "familie"],
+  ["Fantasy", "fantasy"],
+  ["Historie", "historie"],
+  ["Horror", "horror"],
+  ["Jugend", "jugend"],
+  ["K-Drama", "k-drama"],
+  ["Kinderserie", "kinderserie"],
+  ["Krankenhausserie", "krankenhausserie"],
+  ["Krimi", "krimi"],
+  ["Mystery", "mystery"],
+  ["Reality TV", "reality-tv"],
+  ["Romantik", "romantik"],
+  ["Science Fiction", "science-fiction"],
+  ["Sitcom", "sitcom"],
+  ["Telenovela", "telenovela"],
+  ["Thriller", "thriller"],
+  ["True Crime", "true-crime"],
+  ["Western", "western"],
+  ["Zeichentrick", "zeichentrick"]
+];
+const SS_SORTS = [
+  ["Name A-Z", "name_asc"],
+  ["Name Z-A", "name_desc"],
+  ["Neueste Aktualisierung", "latest"],
+  ["Veröffentlichungsdatum", "release"],
+  ["Meiste Bewertungen", "ratings_desc"]
+];
+const SS_FSK = [
+  ["Alle", ""],
+  ["FSK 0", "0"],
+  ["FSK 6", "6"],
+  ["FSK 12", "12"],
+  ["FSK 16", "16"],
+  ["FSK 18", "18"]
 ];
 
 class DefaultExtension extends MProvider {
@@ -416,7 +464,40 @@ class DefaultExtension extends MProvider {
 
   // ---------- Suche ----------
 
+  // Werte aus den Filtern lesen (Reihenfolge wie in getFilterList)
+  readFilters(filters) {
+    const f = filters || [];
+    const pick = (i) => {
+      const x = f[i];
+      if (!x || typeof x.state !== "number" || !x.values) return "";
+      const v = x.values[x.state];
+      return v ? String(v.value || "") : "";
+    };
+    const manual = f[5] && typeof f[5].state === "string" ? f[5].state.trim().toLowerCase().replace(/[^a-z0-9-]/g, "") : "";
+    return { genre: manual || pick(0), sort: pick(1), fsk: pick(2), from: pick(3), to: pick(4) };
+  }
+
+  // Durchstöbern über die Genre-Seiten mit denselben Parametern wie das Filterformular der Webseite
+  async browseGenre(f, page) {
+    const p = [];
+    if (f.fsk) p.push("fsk=" + f.fsk);
+    if (f.from) p.push("prod_start=" + f.from);
+    if (f.to) p.push("prod_end=" + f.to);
+    if (f.sort && f.sort !== "name_asc") p.push("sort=" + f.sort);
+    if (page > 1) p.push("page=" + page);
+    const url = this.base + "/genre/" + f.genre + (p.length ? "?" + p.join("&") : "");
+    const res = await this.client.get(url, this.getHeaders());
+    const html = res.body || "";
+    const list = this.parseSeriesList(html);
+    const doc = new Document(html);
+    const hasNext = !!doc.selectFirst("a[rel='next']");
+    return { list, hasNextPage: hasNext };
+  }
+
   async search(query, page, filters) {
+    const f = this.readFilters(filters);
+    // Ohne Suchtext und mit gewähltem Genre: Genre-Seite mit Filtern durchblättern
+    if (!(query || "").trim() && f.genre) return await this.browseGenre(f, page);
     const q = (query || "").toLowerCase().trim();
     const catalog = await this.getCatalog();
 
@@ -1102,7 +1183,22 @@ class DefaultExtension extends MProvider {
   }
 
   getFilterList() {
-    return [];
+    const select = (name, table) => ({
+      type_name: "SelectFilter",
+      name: name,
+      state: 0,
+      values: table.map((o) => ({ type_name: "SelectOption", name: o[0], value: o[1] }))
+    });
+    const years = [["Beliebig", ""]];
+    for (let y = new Date().getFullYear(); y >= 1950; y--) years.push([String(y), String(y)]);
+    return [
+      select("Genre", SS_GENRES),
+      select("Sortieren nach", SS_SORTS),
+      select("FSK", SS_FSK),
+      select("Von Jahr", years),
+      select("Bis Jahr", years),
+      { type_name: "TextFilter", name: "Anderes Genre (Slug, z. B. comedy)", state: "" }
+    ];
   }
 
   getSourcePreferences() {
