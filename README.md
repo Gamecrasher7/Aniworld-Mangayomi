@@ -36,13 +36,26 @@ If you installed the app via Live Container, then use the button below instead:
 
 **Anime (LiveContainer)**
 
-<a href="https://intradeus.github.io/http-protocol-redirector?r=livecontainer://open-url?url=bWFuZ2F5b21pOi8vYWRkLXJlcG8/cmVwb19uYW1lPUFuaXdvcmxkJTIwTWFuZ2F5b21pJTIwZXh0ZW5zaW9ucyZyZXBvX3VybD1odHRwczovL2dpdGh1Yi5jb20vR2FtZWNyYXNoZXI3L0FuaXdvcmxkLU1hbmdheW9taSZhbmltZV91cmw9aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL0dhbWVjcmFzaGVyNy9Bbml3b3JsZC1NYW5nYXlvbWkvbWFpbi9hbmltZV9pbmRleC5qc29u"><img alt="Add anime repository" src="https://img.shields.io/badge/Add%20Anime%20Repository%20(LiveContainer)-1A7F3C?style=for-the-badge&logoColor=white" height="35"></a>
+<a href="https://intradeus.github.io/http-protocol-redirector?r=livecontainer://open-url?url=bWFuZ2F5b21pOi8vYWRkLXJlcG8/cmVwb19uYW1lPUFuaXdvcmxkJTI2cmVwb191cmw9aHR0cHM6Ly9yYXdnaXRodWJ1c2VyY29udGVudC5jb20vR2FtZWNyYXNoZXI3L0FuaXdvcmxkLU1hbmdheW9taS9yZWZzL2hlYWRzL21haW4vaW5kZXguanNvbg==">
+<img alt="Add Aniworld repository" src="images/add-anime-repository-livecontainer.png" height="35">
+</a>
+
+**Manga (LiveContainer)**
+
+<a href="https://intradeus.github.io/http-protocol-redirector?r=livecontainer://open-url?url=bWFuZ2F5b21pOi8vYWRkLXJlcG8/cmVwb19uYW1lPU1hbmdhSW5kZXglMjZyZXBvX3VybD1odHRwczovL3Jhd2dpdGh1YnVzZXJjb250ZW50LmNvbS9HYW1lY3Jhc2hlcjcvQW5pd29ybGQtTWFuZ2F5b21pL3JlZnMvaGVhZHMvbWFpbi9tYW5nYUl uZGV4Lmpzb24=">
+<img alt="Add MangaIndex repository" src="images/add-manga-repository-livecontainer.png" height="35">
+</a>
 
 Or add it manually in the app (More -> Settings -> Browse):
 
-## anime repo
+## Anime repo
 ```
 https://raw.githubusercontent.com/Gamecrasher7/Aniworld-Mangayomi/main/anime_index.json
+```
+
+## Manga repo
+```
+https://raw.githubusercontent.com/Gamecrasher7/Aniworld-Mangayomi/main/mangaindex.json
 ```
 
 
