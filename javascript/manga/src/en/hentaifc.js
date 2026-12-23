@@ -12,7 +12,7 @@ const mangayomiSources = [
     "hasCloudflare": false,
     "sourceCodeUrl": "https://raw.githubusercontent.com/Gamecrasher7/Aniworld-Mangayomi/main/javascript/manga/src/en/hentaifc.js",
     "apiUrl": "",
-    "version": "0.0.5",
+    "version": "0.0.6",
     "isManga": true,
     "itemType": 0,
     "isFullData": false,
@@ -387,6 +387,17 @@ class DefaultExtension extends MProvider {
     ];
   }
 
+  parseTagSlugs(raw) {
+    if (!raw || typeof raw !== "string") return [];
+    const parts = raw.toLowerCase().split(/[\s,]+/);
+    const out = [];
+    for (let i = 0; i < parts.length; i++) {
+      const slug = parts[i].replace(/[^a-z0-9-]/g, "");
+      if (slug && out.indexOf(slug) === -1) out.push(slug);
+    }
+    return out;
+  }
+
   parseListPage(html, page) {
     const doc = new Document(html || "");
     const list = [];
@@ -436,6 +447,13 @@ class DefaultExtension extends MProvider {
     let includeMode = "and";
     let order = "latest";
 
+    const addSlugs = (target, raw) => {
+      const parsed = this.parseTagSlugs(raw);
+      for (let k = 0; k < parsed.length; k++) {
+        if (target.indexOf(parsed[k]) === -1) target.push(parsed[k]);
+      }
+    };
+
     if (filters && filters.length > 0) {
       for (let i = 0; i < filters.length; i++) {
         const f = filters[i];
@@ -444,17 +462,25 @@ class DefaultExtension extends MProvider {
         if (f.name === "Include Mode" && f.state !== undefined) {
           const modes = ["and", "or"];
           const idx = parseInt(f.state, 10);
-          if (!isNaN(idx) && modes[idx]) includeMode = modes[idx];
+          const opt = Array.isArray(f.values) ? f.values[idx] : null;
+          if (opt && typeof opt === "object" && opt.value) includeMode = String(opt.value);
+          else if (!isNaN(idx) && modes[idx]) includeMode = modes[idx];
         } else if (f.name === "Order" && f.state !== undefined) {
           const orders = ["latest", "az", "numpg"];
           const idx = parseInt(f.state, 10);
-          if (!isNaN(idx) && orders[idx]) order = orders[idx];
+          const opt = Array.isArray(f.values) ? f.values[idx] : null;
+          if (opt && typeof opt === "object" && opt.value) order = String(opt.value);
+          else if (!isNaN(idx) && orders[idx]) order = orders[idx];
+        } else if (f.name === "Include Tags" && typeof f.state === "string") {
+          addSlugs(includeSlugs, f.state);
+        } else if (f.name === "Exclude Tags" && typeof f.state === "string") {
+          addSlugs(excludeSlugs, f.state);
         } else if (Array.isArray(f.state)) {
           for (let j = 0; j < f.state.length; j++) {
             const item = f.state[j];
             if (!item || !item.value) continue;
-            if (item.state === 1) includeSlugs.push(item.value);
-            else if (item.state === 2) excludeSlugs.push(item.value);
+            if (item.state === 1) addSlugs(includeSlugs, item.value);
+            else if (item.state === 2) addSlugs(excludeSlugs, item.value);
           }
         }
       }
@@ -572,31 +598,36 @@ class DefaultExtension extends MProvider {
   }
 
   getFilterList() {
-    const tags = this.getTagList();
+    const select = (name, options) => ({
+      type_name: "SelectFilter",
+      name: name,
+      state: 0,
+      values: options.map((entry) => ({
+        type_name: "SelectOption",
+        name: entry[0],
+        value: entry[1]
+      }))
+    });
+
     return [
+      select("Include Mode", [
+        ["AND", "and"],
+        ["OR", "or"]
+      ]),
+      select("Order", [
+        ["Latest update", "latest"],
+        ["A-Z", "az"],
+        ["Number of pages", "numpg"]
+      ]),
       {
-        type_name: "SelectFilter",
-        name: "Include Mode",
-        state: 0,
-        values: ["AND", "OR"]
+        type_name: "TextFilter",
+        name: "Include Tags",
+        state: ""
       },
       {
-        type_name: "SelectFilter",
-        name: "Order",
-        state: 0,
-        values: ["Latest update", "A-Z", "Number of pages"]
-      },
-      {
-        type_name: "GroupFilter",
-        name: "Tags (Include / Exclude)",
-        state: tags.map(function (entry) {
-          return {
-            type_name: "TriState",
-            name: entry[1],
-            value: entry[0],
-            state: 0
-          };
-        })
+        type_name: "TextFilter",
+        name: "Exclude Tags",
+        state: ""
       }
     ];
   }
