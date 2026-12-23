@@ -8,7 +8,7 @@ const mangayomiSources = [
     "iconUrl": "https://www.google.com/s2/favicons?sz=256&domain=https://animetoast.cc",
     "typeSource": "single",
     "itemType": 1,
-    "version": "0.0.4",
+    "version": "0.0.5",
     "pkgPath": "anime/src/de/animetoast.js",
     "isManga": false,
     "isNsfw": false,
@@ -470,12 +470,21 @@ class DefaultExtension extends MProvider {
 
   async extractVidoza(url, prefix, dbg) {
     const res = await this.client.get(url, this.getHeaders());
-    const m = (res.body || "").match(/src:\s*"(https?:[^"]+\.mp4)"/);
+    const m = (res.body || "").match(/src["']?\s*[:=]\s*["'](https?:[^"']+\.mp4[^"']*)["']/);
     if (!m) {
       dbg.msg = "mp4 nicht gefunden";
       return [];
     }
     return [{ url: m[1], originalUrl: m[1], quality: prefix + "MP4", headers: { "Referer": url } }];
+  }
+
+  // Dateiseiten in Player-Seiten umwandeln
+  toEmbed(url) {
+    let m = url.match(/^(https?:\/\/(?:www\.)?voe\.sx)\/([a-z0-9]{8,})(?:\/download)?\/?$/i);
+    if (m) return `${m[1]}/e/${m[2]}`;
+    m = url.match(/^(https?:\/\/(?:www\.)?mp4upload\.com)\/([a-z0-9]{8,})(?:\.html)?\/?$/i);
+    if (m) return `${m[1]}/embed-${m[2]}.html`;
+    return url;
   }
 
   async resolveServer(server, pageUrl, dbg) {
@@ -492,7 +501,7 @@ class DefaultExtension extends MProvider {
       dbg.msg = `kein Player (Status ${res.statusCode}, ${html.length} B)`;
       return [];
     }
-    embed = this.absUrl(embed);
+    embed = this.toEmbed(this.absUrl(embed));
     const host = this.origin(embed);
     const key = `${server} ${host}`.toLowerCase();
     const prefix = `${server} `;
@@ -501,7 +510,7 @@ class DefaultExtension extends MProvider {
     else if (key.includes("vidm")) videos = await this.extractVidmoly(embed, prefix, dbg);
     else if (key.includes("mp4upload")) videos = await this.extractVidoza(embed, prefix, dbg);
     else if (key.includes("moon")) videos = await this.extractFilemoon(embed, prefix, dbg);
-    if (videos.length === 0) dbg.msg = `@${host} ${dbg.msg || "nicht unterstützt"}`;
+    if (videos.length === 0) dbg.msg = `@${embed.replace(/^https?:\/\//, "")} ${dbg.msg || "nicht unterstützt"}`;
     return videos;
   }
 
