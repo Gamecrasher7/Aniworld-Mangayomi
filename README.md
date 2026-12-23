@@ -46,7 +46,11 @@ If you installed the app via Live Container, then use the button below instead:
 <img alt="Add MangaIndex repository" src="images/add-manga-repository-livecontainer.png" height="35">
 </a>
 
+
+
 Or add it manually in the app (More -> Settings -> Browse):
+
+
 
 ## Anime repo
 ```
