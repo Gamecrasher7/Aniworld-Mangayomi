@@ -8,7 +8,7 @@ const mangayomiSources = [
     "iconUrl": "https://www.google.com/s2/favicons?sz=256&domain=https://animetoast.cc",
     "typeSource": "single",
     "itemType": 1,
-    "version": "0.0.1",
+    "version": "0.0.2",
     "pkgPath": "anime/src/de/animetoast.js",
     "isManga": false,
     "isNsfw": false,
@@ -79,37 +79,22 @@ class DefaultExtension extends MProvider {
     return this.absUrl(raw);
   }
 
-  parseListingHtml(html, fallbackUrl) {
+  parseListingHtml(html) {
     const doc = new Document(html);
     const list = [];
     const seen = new Set();
 
-    const selectors = [
-      ".item",
-      ".post-item",
-      "article.post",
-      ".video-item",
-      ".loop-content .item",
-    ];
-
-    let cards = [];
-    for (const sel of selectors) {
-      const found = doc.select(sel);
-      if (found && found.length > 0) {
-        cards = found;
-        break;
-      }
+    // Nur Anime-Kacheln bzw. Beitragstitel, keine Menü- oder Footer-Links
+    let links = doc.select("div.item-thumbnail a[href]");
+    if (!links || links.length === 0) {
+      links = doc.select("article h2 a[href], .entry-title a[href], .post-title a[href]");
     }
 
-    for (const card of cards) {
-      const linkEl =
-        card.selectFirst("h2 a, h3 a, .post-title a, .entry-title a, .item-thumbnail a, a[href]");
-      if (!linkEl) continue;
-
+    for (const linkEl of links) {
       const url = this.absUrl(linkEl.attr("href") || "");
-      if (!url || url === this.source.baseUrl || seen.has(url)) continue;
+      if (!url.startsWith(this.source.baseUrl) || seen.has(url)) continue;
 
-      const imgEl = card.selectFirst("img");
+      const imgEl = linkEl.selectFirst("img");
       const title = (
         linkEl.attr("title") ||
         (imgEl ? imgEl.attr("alt") : "") ||
@@ -119,32 +104,27 @@ class DefaultExtension extends MProvider {
       if (!title) continue;
 
       seen.add(url);
-      list.push({
-        name: title,
-        link: url,
-        imageUrl: this.pickImage(imgEl),
-      });
+      list.push({ name: title, link: url, imageUrl: this.pickImage(imgEl) });
     }
 
-    const pageMatch = (doc.text || "").match(/Seite\s+(\d+)\s+von\s+(\d+)/i);
-    const hasNextPage = pageMatch
-      ? parseInt(pageMatch[1], 10) < parseInt(pageMatch[2], 10)
-      : Boolean(doc.selectFirst(".next.page-numbers, .pagination .next, a[rel='next']"));
+    if (list.length === 0 && /just a moment|cf-challenge|challenge-platform/i.test(html)) {
+      throw new Error("Cloudflare blockiert die Seite. Bitte einmal im WebView öffnen.");
+    }
 
-    return {
-      list,
-      hasNextPage,
-      sourceUrl: fallbackUrl,
-    };
+    const hasNextPage = Boolean(
+      doc.selectFirst("li.next a, a.next, a.nextpostslink, a[rel='next']")
+    );
+
+    return { list, hasNextPage };
   }
 
   async getPopular(page) {
     const url =
       page <= 1
-        ? `${this.source.baseUrl}/tag/action/`
-        : `${this.source.baseUrl}/tag/action/page/${page}/`;
+        ? `${this.source.baseUrl}/`
+        : `${this.source.baseUrl}/page/${page}/`;
     const res = await this.client.get(url, this.getHeaders());
-    return this.parseListingHtml(res.body, url);
+    return this.parseListingHtml(res.body);
   }
 
   async getLatestUpdates(page) {
@@ -153,7 +133,7 @@ class DefaultExtension extends MProvider {
         ? `${this.source.baseUrl}/`
         : `${this.source.baseUrl}/page/${page}/`;
     const res = await this.client.get(url, this.getHeaders());
-    return this.parseListingHtml(res.body, url);
+    return this.parseListingHtml(res.body);
   }
 
   async search(query, page, filters) {
@@ -163,7 +143,7 @@ class DefaultExtension extends MProvider {
         ? `${this.source.baseUrl}/?s=${encoded}`
         : `${this.source.baseUrl}/page/${page}/?s=${encoded}`;
     const res = await this.client.get(url, this.getHeaders());
-    return this.parseListingHtml(res.body, url);
+    return this.parseListingHtml(res.body);
   }
 
   async getDetail(url) {
