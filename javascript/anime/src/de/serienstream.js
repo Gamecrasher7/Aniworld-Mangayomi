@@ -12,7 +12,7 @@ const mangayomiSources = [
     "hasCloudflare": false,
     "sourceCodeUrl": "https://raw.githubusercontent.com/Gamecrasher7/Aniworld-Mangayomi/refs/heads/main/javascript/anime/src/de/serienstream.js",
     "apiUrl": "",
-    "version": "0.0.9",
+    "version": "0.0.10",
     "isManga": false,
     "itemType": 1,
     "isFullData": false,
@@ -31,27 +31,27 @@ const SS_GENRES = [
   ["Animation", "animation"],
   ["Anime", "anime"],
   ["Comedy", "comedy"],
-  ["Doku-Soap", "doku-soap"],
-  ["Dokumentation", "dokumentation"],
+  ["Dokumentation", "dokumentation|doku"],
+  ["Dokusoap", "doku-soap|dokusoap"],
   ["Drama", "drama"],
   ["Dramedy", "dramedy"],
   ["Familie", "familie"],
   ["Fantasy", "fantasy"],
-  ["Historie", "historie"],
+  ["History", "historie|history"],
   ["Horror", "horror"],
   ["Jugend", "jugend"],
-  ["K-Drama", "k-drama"],
+  ["K-Drama", "k-drama|kdrama"],
   ["Kinderserie", "kinderserie"],
-  ["Krankenhausserie", "krankenhausserie"],
+  ["Krankenhaus", "krankenhausserie|krankenhaus"],
   ["Krimi", "krimi"],
   ["Mystery", "mystery"],
-  ["Reality TV", "reality-tv"],
+  ["Reality-TV", "reality-tv|realitytv"],
   ["Romantik", "romantik"],
-  ["Science Fiction", "science-fiction"],
+  ["Science-Fiction", "science-fiction|sciencefiction"],
   ["Sitcom", "sitcom"],
   ["Telenovela", "telenovela"],
   ["Thriller", "thriller"],
-  ["True Crime", "true-crime"],
+  ["True Crime", "true-crime|truecrime"],
   ["Western", "western"],
   ["Zeichentrick", "zeichentrick"]
 ];
@@ -485,13 +485,20 @@ class DefaultExtension extends MProvider {
     if (f.to) p.push("prod_end=" + f.to);
     if (f.sort && f.sort !== "name_asc") p.push("sort=" + f.sort);
     if (page > 1) p.push("page=" + page);
-    const url = this.base + "/genre/" + f.genre + (p.length ? "?" + p.join("&") : "");
-    const res = await this.client.get(url, this.getHeaders());
-    const html = res.body || "";
-    const list = this.parseSeriesList(html);
-    const doc = new Document(html);
-    const hasNext = !!doc.selectFirst("a[rel='next']");
-    return { list, hasNextPage: hasNext };
+    const qs = p.length ? "?" + p.join("&") : "";
+    // "a|b" = mehrere mögliche Schreibweisen der Genre-Adresse; die erste mit Treffern gewinnt
+    const slugs = String(f.genre).split("|").filter((x) => x);
+    let last = { list: [], hasNextPage: false };
+    for (const slug of slugs) {
+      const res = await this.client.get(this.base + "/genre/" + slug + qs, this.getHeaders());
+      const html = res.body || "";
+      const list = this.parseSeriesList(html);
+      const doc = new Document(html);
+      const result = { list, hasNextPage: !!doc.selectFirst("a[rel='next']") };
+      if (list.length > 0) return result;
+      last = result;
+    }
+    return last;
   }
 
   async search(query, page, filters) {
