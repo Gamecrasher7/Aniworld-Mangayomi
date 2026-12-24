@@ -8,7 +8,7 @@ const mangayomiSources = [
     "iconUrl": "https://www.google.com/s2/favicons?sz=256&domain=https://animetoast.cc",
     "typeSource": "single",
     "itemType": 1,
-    "version": "0.0.5",
+    "version": "0.0.6",
     "pkgPath": "anime/src/de/animetoast.js",
     "isManga": false,
     "isNsfw": false,
@@ -247,7 +247,7 @@ class DefaultExtension extends MProvider {
     let res = await this.client.get(url, hdr);
     let html = res.body || "";
 
-    const redir = html.match(/window\.location\.href\s*=\s*['"]([^'"]+)['"]/);
+    const redir = html.length < 20000 && html.match(/location(?:\.href\s*=|\.replace\(|\.assign\(|\s*=)\s*['"](https?:[^'"]+)['"]/);
     if (redir) {
       url = redir[1];
       hdr.Referer = url;
@@ -256,7 +256,7 @@ class DefaultExtension extends MProvider {
     }
     const playHeaders = { "User-Agent": ua, "Referer": this.origin(url) + "/", "Origin": this.origin(url) };
 
-    const jm = html.match(/<script[^>]+type="application\/json"[^>]*>\s*\["([^"]+)"\]\s*<\/script>/);
+    const jm = html.match(/<script[^>]+type=["']?application\/json["']?[^>]*>\s*\["([^"]+)"\]\s*<\/script>/);
     if (jm) {
       try {
         let t = this.rot13(jm[1]);
@@ -296,7 +296,7 @@ class DefaultExtension extends MProvider {
       const src = mp4[1].indexOf("http") === 0 ? mp4[1] : this.b64decode(mp4[1]);
       return [{ url: src, originalUrl: src, quality: prefix + "MP4", headers: playHeaders }];
     }
-    if (!dbg.msg) dbg.msg = "kein Stream gefunden (HTML " + html.length + " B, json=" + (jm ? "ja" : "nein") + ")";
+    if (!dbg.msg) dbg.msg = "kein Stream gefunden (HTML " + html.length + " B, json=" + (jm ? "ja" : "nein") + ") " + this.sniffDeep(html);
     return [];
   }
 
@@ -470,9 +470,10 @@ class DefaultExtension extends MProvider {
 
   async extractVidoza(url, prefix, dbg) {
     const res = await this.client.get(url, this.getHeaders());
-    const m = (res.body || "").match(/src["']?\s*[:=]\s*["'](https?:[^"']+\.mp4[^"']*)["']/);
+    const body = res.body || "";
+    const m = (body + this.unpack(body)).match(/src["']?\s*[:=]\s*["'](https?:[^"']+\.mp4[^"']*)["']/);
     if (!m) {
-      dbg.msg = "mp4 nicht gefunden";
+      dbg.msg = "mp4 nicht gefunden " + this.sniffDeep(body);
       return [];
     }
     return [{ url: m[1], originalUrl: m[1], quality: prefix + "MP4", headers: { "Referer": url } }];
