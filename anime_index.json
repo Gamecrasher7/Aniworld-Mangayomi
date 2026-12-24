@@ -56,7 +56,7 @@
         "hasCloudflare": true,
         "sourceCodeUrl": "https://raw.githubusercontent.com/Gamecrasher7/Aniworld-Mangayomi/refs/heads/main/javascript/anime/src/de/animetoast.js",
         "apiUrl": "",
-        "version": "0.0.6",
+        "version": "0.0.7",
         "isManga": false,
         "itemType": 1,
         "isFullData": false,
