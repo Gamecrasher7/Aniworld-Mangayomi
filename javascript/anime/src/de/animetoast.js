@@ -8,7 +8,7 @@ const mangayomiSources = [
     "iconUrl": "https://www.google.com/s2/favicons?sz=256&domain=https://animetoast.cc",
     "typeSource": "single",
     "itemType": 1,
-    "version": "0.0.7",
+    "version": "0.0.8",
     "pkgPath": "anime/src/de/animetoast.js",
     "isManga": false,
     "isNsfw": false,
@@ -518,9 +518,49 @@ class DefaultExtension extends MProvider {
     return videos;
   }
 
+  pref(key, fallback) {
+    const v = new SharedPreferences().get(key);
+    return v === undefined || v === null || v === "" ? fallback : v;
+  }
+
+  getSourcePreferences() {
+    return [
+      {
+        key: "pref_hoster",
+        listPreference: {
+          title: "Bevorzugter Hoster",
+          summary: "Steht in der Videoliste ganz oben",
+          valueIndex: 0,
+          entries: ["VOE", "VidM", "Mp4Upload (experimentell)", "FMoon (experimentell)"],
+          entryValues: ["Voe", "VidM", "Mp4Upload", "FMoon"],
+        },
+      },
+      {
+        key: "pref_experimental",
+        switchPreferenceCompat: {
+          title: "Experimentelle Hoster (Mp4Upload, FMoon)",
+          summary: "Derzeit nicht zuverlässig bzw. nicht funktionsfähig",
+          value: false,
+        },
+      },
+      {
+        key: "pref_debug",
+        switchPreferenceCompat: {
+          title: "Fehlermeldungen anzeigen",
+          summary: "Zeigt am Ende der Videoliste, warum ein Hoster nicht ging",
+          value: false,
+        },
+      },
+    ];
+  }
+
   async getVideoList(url) {
+    const experimental = this.pref("pref_experimental", false);
+    const debug = this.pref("pref_debug", false);
+    const preferred = String(this.pref("pref_hoster", "Voe")).toLowerCase();
+
     const [pageUrl, servers] = url.split("#s=");
-    const entries = servers
+    let entries = servers
       ? servers.split(",").map((e) => {
           const [name, index] = e.split(":");
           return {
@@ -529,6 +569,11 @@ class DefaultExtension extends MProvider {
           };
         })
       : [{ server: "Stream", page: this.absUrl(pageUrl) }];
+    if (!experimental) {
+      entries = entries.filter((e) => !/mp4upload|moon/i.test(e.server));
+    }
+    const rank = (name) => (name.toLowerCase().startsWith(preferred) ? 0 : 1);
+    entries.sort((a, b) => rank(a.server) - rank(b.server));
 
     const videos = [];
     const errors = [];
@@ -541,9 +586,9 @@ class DefaultExtension extends MProvider {
       }
       if (dbg.msg) errors.push(`⚠ ${e.server}: ${dbg.msg}`);
     }
+    if (entries.length === 0) errors.push("⚠ Nur experimentelle Hoster vorhanden");
 
-    // Nur wenn gar nichts läuft: Ursache in kurzen Zeilen anzeigen
-    if (videos.length === 0) {
+    if (debug) {
       (errors.join(" | ").match(/[\s\S]{1,38}/g) || []).forEach((text, i) => {
         const u = `${this.base}/#diagnose-${i}`;
         videos.push({ url: u, originalUrl: u, quality: text, headers: {} });
