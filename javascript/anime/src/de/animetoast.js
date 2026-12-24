@@ -8,7 +8,7 @@ const mangayomiSources = [
     "iconUrl": "https://www.google.com/s2/favicons?sz=256&domain=https://animetoast.cc",
     "typeSource": "single",
     "itemType": 1,
-    "version": "0.0.8",
+    "version": "0.0.9",
     "pkgPath": "anime/src/de/animetoast.js",
     "isManga": false,
     "isNsfw": false,
@@ -269,7 +269,7 @@ class DefaultExtension extends MProvider {
         // Direkter MP4-Link (Bild + Ton in einer Datei, startet am schnellsten) zuerst
         const direct = data.direct_access_url;
         if (direct && direct.indexOf("http") === 0) {
-          out.push({ url: direct, originalUrl: direct, quality: prefix + "MP4 (direkt)", headers: playHeaders });
+          out.push({ url: direct, originalUrl: direct, quality: prefix + "MP4", headers: playHeaders });
         }
         const src = data.source;
         if (src) {
@@ -279,6 +279,10 @@ class DefaultExtension extends MProvider {
             out.push({ url: src, originalUrl: src, quality: prefix + "MP4", headers: playHeaders });
           }
         }
+        // Höchste Auflösung der Playlist als Bezeichnung für die MP4-Datei
+        const heights = out.map((v) => parseInt((v.quality.match(/(\d+)p$/) || [])[1] || 0, 10));
+        const best = Math.max(0, ...heights);
+        if (best && direct && out[0].url === direct) out[0].quality = `${prefix}${best}p (MP4)`;
         if (out.length) return out;
         dbg.msg = "JSON ohne source";
       } catch (e) {
@@ -511,7 +515,11 @@ class DefaultExtension extends MProvider {
     const prefix = `${server} `;
     let videos = [];
     if (key.includes("voe")) videos = await this.extractVoe(embed, prefix, dbg);
-    else if (key.includes("vidm")) videos = await this.extractVidmoly(embed, prefix, dbg);
+    else if (key.includes("vidm")) {
+      videos = await this.extractVidmoly(embed, prefix, dbg);
+      const fixed = videos.filter((v) => !/Auto$/.test(v.quality));
+      if (fixed.length) videos = fixed;
+    }
     else if (key.includes("mp4upload")) videos = await this.extractVidoza(embed, prefix, dbg);
     else if (key.includes("moon")) videos = await this.extractFilemoon(embed, prefix, dbg);
     if (videos.length === 0) dbg.msg = `@${embed.replace(/^https?:\/\//, "")} ${dbg.msg || "nicht unterstützt"}`;
