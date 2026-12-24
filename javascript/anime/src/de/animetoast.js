@@ -8,7 +8,7 @@ const mangayomiSources = [
     "iconUrl": "https://www.google.com/s2/favicons?sz=256&domain=https://animetoast.cc",
     "typeSource": "single",
     "itemType": 1,
-    "version": "0.0.9",
+    "version": "0.0.10",
     "pkgPath": "anime/src/de/animetoast.js",
     "isManga": false,
     "isNsfw": false,
@@ -109,22 +109,62 @@ class DefaultExtension extends MProvider {
     return doc;
   }
 
+  // Hochformat-Cover von der Serienseite holen und merken
+  async getCover(item) {
+    const key = `cover_${item.link}`;
+    const prefs = new SharedPreferences();
+    try {
+      const saved = prefs.getString(key, "");
+      if (saved) return saved;
+    } catch (e) {}
+    try {
+      const doc = await this.fetchDoc(item.link);
+      const cover = this.pickImage(doc.selectFirst("article div.item-content p img"));
+      if (!cover) return item.imageUrl;
+      try {
+        prefs.setString(key, cover);
+      } catch (e) {}
+      return cover;
+    } catch (e) {
+      return item.imageUrl;
+    }
+  }
+
+  async withCovers(list) {
+    // Jeweils 5 gleichzeitig, um die Seite nicht zu überlasten
+    for (let i = 0; i < list.length; i += 5) {
+      await Promise.all(
+        list.slice(i, i + 5).map(async (item) => {
+          item.imageUrl = await this.getCover(item);
+        })
+      );
+    }
+    return list;
+  }
+
+  // Startseite in 20er-Seiten aufteilen
+  async pageOf(list, page) {
+    const end = page * 20;
+    return { list: await this.withCovers(list.slice(end - 20, end)), hasNextPage: list.length > end };
+  }
+
   async parseListing(url) {
     const doc = await this.fetchDoc(url);
-    return { list: this.parseCards(doc), hasNextPage: Boolean(doc.selectFirst("a.nextpostslink")) };
+    const list = await this.withCovers(this.parseCards(doc));
+    return { list, hasNextPage: Boolean(doc.selectFirst("a.nextpostslink")) };
   }
 
   // Beliebt: alle Kacheln der Startseite
   async getPopular(page) {
     const doc = await this.fetchDoc(`${this.base}/`);
-    return { list: this.parseCards(doc), hasNextPage: false };
+    return await this.pageOf(this.parseCards(doc), page);
   }
 
   // Neu: nur der Abschnitt "Letzte Updates"
   async getLatestUpdates(page) {
     const doc = await this.fetchDoc(`${this.base}/`);
     const box = doc.selectFirst("div.smart-box");
-    return { list: this.parseCards(box || doc), hasNextPage: false };
+    return await this.pageOf(this.parseCards(box || doc), page);
   }
 
   async search(query, page, filters) {
