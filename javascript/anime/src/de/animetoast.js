@@ -8,7 +8,7 @@ const mangayomiSources = [
     "iconUrl": "https://www.google.com/s2/favicons?sz=256&domain=https://animetoast.cc",
     "typeSource": "single",
     "itemType": 1,
-    "version": "0.0.10",
+    "version": "0.0.11",
     "pkgPath": "anime/src/de/animetoast.js",
     "isManga": false,
     "isNsfw": false,
@@ -167,13 +167,38 @@ class DefaultExtension extends MProvider {
     return await this.pageOf(this.parseCards(box || doc), page);
   }
 
+  getFilterList() {
+    const option = (name, value) => ({ type_name: "SelectOption", name, value });
+    return [
+      {
+        type_name: "SelectFilter",
+        name: "Sprache",
+        state: 0,
+        values: [option("Alle", ""), option("Ger Dub", "Ger Dub"), option("Ger Sub", "Ger Sub")],
+      },
+    ];
+  }
+
   async search(query, page, filters) {
-    const encoded = encodeURIComponent(query.trim());
+    const filter = filters && filters[0];
+    const language = filter ? filter.values[filter.state || 0].value : "";
+    const term = `${(query || "").trim()} ${language}`.trim();
+    const encoded = encodeURIComponent(term);
     const url =
       page <= 1
-        ? `${this.source.baseUrl}/?s=${encoded}`
-        : `${this.source.baseUrl}/page/${page}/?s=${encoded}`;
-    return await this.parseListing(url);
+        ? `${this.base}/?s=${encoded}`
+        : `${this.base}/page/${page}/?s=${encoded}`;
+
+    const doc = await this.fetchDoc(url);
+    let list = this.parseCards(doc);
+    if (language) {
+      const ending = new RegExp(language.replace(" ", "\\s*") + "\\s*$", "i");
+      list = list.filter((item) => ending.test(item.name));
+    }
+    return {
+      list: await this.withCovers(list),
+      hasNextPage: Boolean(doc.selectFirst("a.nextpostslink")),
+    };
   }
 
   async getDetail(url) {
