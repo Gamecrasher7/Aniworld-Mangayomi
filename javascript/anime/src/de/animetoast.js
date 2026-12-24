@@ -8,7 +8,7 @@ const mangayomiSources = [
     "iconUrl": "https://www.google.com/s2/favicons?sz=256&domain=https://animetoast.cc",
     "typeSource": "single",
     "itemType": 1,
-    "version": "0.0.6",
+    "version": "0.0.7",
     "pkgPath": "anime/src/de/animetoast.js",
     "isManga": false,
     "isNsfw": false,
@@ -476,7 +476,10 @@ class DefaultExtension extends MProvider {
       dbg.msg = "mp4 nicht gefunden " + this.sniffDeep(body);
       return [];
     }
-    return [{ url: m[1], originalUrl: m[1], quality: prefix + "MP4", headers: { "Referer": url } }];
+    return [{ url: m[1], originalUrl: m[1], quality: prefix + "MP4", headers: {
+      "User-Agent": this.getHeaders()["User-Agent"],
+      "Referer": "https://www.mp4upload.com/",
+    } }];
   }
 
   // Dateiseiten in Player-Seiten umwandeln
