@@ -12,7 +12,7 @@ const mangayomiSources = [
     "hasCloudflare": false,
     "sourceCodeUrl": "https://raw.githubusercontent.com/Gamecrasher7/Aniworld-Mangayomi/refs/heads/main/javascript/anime/src/de/serienstream.js",
     "apiUrl": "",
-    "version": "0.0.10",
+    "version": "0.0.11",
     "isManga": false,
     "itemType": 1,
     "isFullData": false,
@@ -199,6 +199,26 @@ class DefaultExtension extends MProvider {
 
   // ---------- Listen (Popular / Latest) ----------
 
+  // Hintergrundbilder, Logos und Avatare sind keine Cover
+  isPoster(url) {
+    return !!url && !/backdrop|\/logos?\/|avatar/i.test(url);
+  }
+
+  // Cover von der Serienseite, nur aus /images/channel/
+  posterFrom(doc, html) {
+    const boxes = [".show-cover-mobile", ".series-cover", ".series-hero__poster", ".poster", ".show-header-wrapper"];
+    for (const box of boxes) {
+      for (const el of doc.select(`${box} img, ${box} source`)) {
+        for (const attr of ["data-srcset", "data-src", "srcset", "src"]) {
+          const url = (el.attr(attr) || "").trim().split(/[\s,]+/)[0];
+          if (/\/images\/channel\//.test(url)) return this.absUrl(url);
+        }
+      }
+    }
+    const m = html.match(/[^"'\s,()]*\/images\/channel\/[^"'\s,()]+/);
+    return m ? this.absUrl(m[0]) : "";
+  }
+
   parseSeriesList(html) {
     const doc = new Document(html);
     const seen = {};
@@ -208,9 +228,11 @@ class DefaultExtension extends MProvider {
       const cleanName = this.cleanSeriesTitle(name) || this.titleFromSlug(link);
       if (!link || !cleanName || cleanName.length < 2) return;
       if (seen[link]) {
-        if (!seen[link].imageUrl && imageUrl) seen[link].imageUrl = imageUrl;
+        if (!seen[link].imageUrl && this.isPoster(imageUrl)) seen[link].imageUrl = imageUrl;
         return;
       }
+      if (!this.isPoster(imageUrl)) imageUrl = "";
+      if (seen[link]) return;
       const entry = { name: cleanName, imageUrl: imageUrl || "", link };
       if (imageUrl) {
         this._covers = this._covers || {};
@@ -320,15 +342,7 @@ class DefaultExtension extends MProvider {
     try {
       const res = await this.client.get(this.absUrl(link), this.getHeaders());
       const html = res.body || "";
-      const doc = new Document(html);
-      const container = doc.selectFirst(".series-hero__poster, .series-cover, .poster, .show-cover-mobile") || null;
-      const cover =
-        doc.selectFirst(".series-hero__poster img, .series-cover img, .poster img, [itemprop='image']") || null;
-      img = this.extractImageUrl(container, cover);
-      if (!img) {
-        const og = (html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) || [])[1] || "";
-        img = this.absUrl(og);
-      }
+      img = this.posterFrom(new Document(html), html);
     } catch (e) {}
     if (img) this._covers[link] = img;
     return img;
@@ -359,7 +373,7 @@ class DefaultExtension extends MProvider {
     const start = (page - 1) * size;
     const slice = items.slice(start, start + size).map((i) => ({
       name: i.name,
-      imageUrl: i.imageUrl,
+      imageUrl: this.isPoster(i.imageUrl) ? i.imageUrl : "",
       link: i.link
     }));
     await this.fillCovers(slice);
@@ -560,20 +574,9 @@ class DefaultExtension extends MProvider {
       name = ogTitle.replace(/\s*[-|–].*$/, "").trim();
     }
 
-    const ogImg = (rawHtml.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) || [])[1] || "";
-    const coverContainer =
-      doc.selectFirst(".series-hero__poster, .series-cover, .poster, .show-cover-mobile") || null;
-    const cover =
-      doc.selectFirst(".series-hero__poster img, .series-cover img, .poster img, .show-header-wrapper picture img, [itemprop='image']") ||
-      null;
-    let imageUrl = this.extractImageUrl(coverContainer || doc.selectFirst(".show-header-wrapper"), cover);
-    if (!imageUrl && ogImg) {
-      imageUrl = this.absUrl(ogImg);
-    }
-    if (!imageUrl) {
-      const bgMatch = rawHtml.match(/(?:background-image\s*:\s*url\(|data-bg=["'])([^"')]+)[)"']/i);
-      if (bgMatch) imageUrl = this.absUrl(bgMatch[1]);
-    }
+    // Gleiches Cover wie in der Liste, sonst das Poster der Serienseite
+    const key = (String(url).match(/\/serie\/[^\/?#]+/) || [""])[0];
+    const imageUrl = this.posterFrom(doc, rawHtml) || (this._covers && this._covers[key]) || "";
 
     const descEl = doc.selectFirst("[data-desc-body], .series-description .description-text, .series-description, [itemprop='description']");
     const description = descEl ? descEl.text.trim() : "";
